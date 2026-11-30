@@ -128,7 +128,7 @@ export function makeSound(options = {}) {
     if (!ctx || menuEngineBuffer) return Promise.resolve();
     if (menuEngineLoad) return menuEngineLoad;
     const audioContext = ctx;
-    menuEngineLoad = fetch('/audio/kart-idle.mp3')
+    menuEngineLoad = fetch(import.meta.env.BASE_URL + 'audio/kart-idle.mp3')
       .then(response => {
         if (!response.ok) throw new Error(`Kart idle audio request failed: ${response.status}`);
         return response.arrayBuffer();
@@ -194,7 +194,7 @@ export function makeSound(options = {}) {
     if (!ctx || raceAudioBuffer) return Promise.resolve();
     if (raceAudioLoad) return raceAudioLoad;
     const audioContext = ctx;
-    raceAudioLoad = fetch('/audio/kart-racing.mp3')
+    raceAudioLoad = fetch(import.meta.env.BASE_URL + 'audio/kart-racing.mp3')
       .then(response => {
         if (!response.ok) throw new Error(`Kart racing audio request failed: ${response.status}`);
         return response.arrayBuffer();
