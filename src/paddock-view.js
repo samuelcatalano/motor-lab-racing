@@ -96,7 +96,7 @@ function sign(kicker, title, ink, paint) {
   const texture = canvasTexture(512, 128, (ctx, width, height) => {
     ctx.fillStyle = paint;
     ctx.fillRect(0, 0, width, height);
-    ctx.fillStyle = '#e5b148';
+    ctx.fillStyle = '#ffd433';
     ctx.fillRect(0, 0, 10, height);
     ctx.fillRect(18, 110, 102, 3);
     ctx.fillStyle = ink;
@@ -345,7 +345,7 @@ export function addPaddock(scene, track) {
     gutter: mat(0x777f76, .57, .42),
     dark: mat(0x232c2b, .72, .12),
     glass: mat(0x4e6367, .25, .51),
-    paint: mat(0xeaae46, .82),
+    paint: mat(0xffd433, .82),
     lamp: new T.MeshStandardMaterial({ color: 0xf1e6c8, roughness: .42,
       emissive: 0x8b7448, emissiveIntensity: .23 }),
   };

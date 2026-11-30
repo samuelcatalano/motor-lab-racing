@@ -91,7 +91,7 @@ export function addTracksideDetails(scene, track) {
     posts.push(new T.CylinderGeometry(.043,.048,.68,10).translate(x,.34,z));
     caps.push(new T.CylinderGeometry(.044,.045,.115,10).translate(x,.54,z));
   }
-  for (const [parts, material] of [[posts,postMaterial],[caps,new T.MeshStandardMaterial({color:0xc99136,roughness:.83})]]) {
+  for (const [parts, material] of [[posts,postMaterial],[caps,new T.MeshStandardMaterial({color:0xf1cf42,roughness:.83})]]) {
     const batch = new T.Mesh(mergeGeometries(parts.map(part => part.index ? part.toNonIndexed() : part)),material);
     batch.castShadow = batch.receiveShadow = true;
     scene.add(batch);

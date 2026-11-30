@@ -305,7 +305,9 @@ export function roadMaterial(track, anisotropy, road, roadDetail, wetness, rainC
   const seep = roadNoise(terrain.mul(vec2(.21, .51))).mul(.67)
     .add(roadNoise(roadPosition.mul(1.12)).mul(.33));
   const pool = smoothstep(.42, .69, seep.add(shoulder.mul(.08)));
-  const water = wetness.mul(float(.46).add(pool.mul(.54)));
+  const wetAmount = clamp(float(.36).add(pool.mul(.49))
+    .add(smoothstep(.45, .90, spots).mul(.15)), .36, 1);
+  const water = wetness.mul(wetAmount);
   colorFactor = colorFactor.mul(mix(vec3(1), vec3(.49, .55, .61), water));
 
   const tiles = roadPosition.mul(4);
@@ -343,7 +345,7 @@ export function roadMaterial(track, anisotropy, road, roadDetail, wetness, rainC
   asphalt.colorNode = materialColor.mul(colorFactor);
   asphalt.roughnessNode = mix(
     clamp(materialRoughness.mul(.77).add(.13).add(spots.mul(.09)).sub(polished.mul(.13)), .55, .99),
-    float(.095).add(spots.mul(.13)),
+    float(.15).add(spots.mul(.10)).sub(pool.mul(.025)),
     water.mul(.94),
   );
   asphalt.normalNode = normalize(materialNormal.add(vec3(dFdx(ripple), dFdy(ripple), 0).mul(water).mul(.53)));
@@ -515,7 +517,7 @@ function circuit(scene, track, anisotropy, road, roadDetail, wetness, rainClock,
   const ctx = sign.getContext('2d');
   ctx.fillStyle = '#172725';
   ctx.fillRect(0, 0, 1024, 128);
-  ctx.fillStyle = '#ffcf61';
+  ctx.fillStyle = '#ffd433';
   ctx.fillRect(0, 0, 20, 128);
   ctx.fillRect(1004, 0, 20, 128);
   ctx.font = 'bold 68px sans-serif';
@@ -641,11 +643,12 @@ export async function createWorld(canvas, track, {
   }
   window.addEventListener('resize', resize);
   resize();
-  const view = {kart:spawn(track), mode:0, lapTime:'—'};
-  function updateView(kart, dt, mode, snap, lapTime) {
+  const view = {kart:spawn(track), mode:0, lapTime:'—', bestLap:'—'};
+  function updateView(kart, dt, mode, snap, lapTime, bestLap) {
     view.kart = kart;
     view.mode = mode;
     view.lapTime = lapTime;
+    view.bestLap = bestLap;
     kartView.update(kart, dt);
     tireTrail.update(kart, dt, camera);
     contact.position.set(kart.x, .034, kart.z);
@@ -659,7 +662,7 @@ export async function createWorld(canvas, track, {
       camera.near = firstPerson ? .028 : .07;
       camera.updateProjectionMatrix();
     }
-    cockpit.show(firstPerson, kart.speed, lapTime);
+    cockpit.show(firstPerson, kart.speed, lapTime, bestLap);
     if (firstPerson) {
       camera.layers.disable(helmetLayer);
       cockpit.frame(eye, target, narrow, kart, dt);
@@ -703,7 +706,7 @@ export async function createWorld(canvas, track, {
     clearTireTrail() { tireTrail.reset(); },
     async prepareConditions(hour, wet, onProgress = () => {}, nextView = view) {
       this.setConditions(hour, wet);
-      updateView(nextView.kart, 0, nextView.mode, true, nextView.lapTime);
+      updateView(nextView.kart, 0, nextView.mode, true, nextView.lapTime, nextView.bestLap ?? '—');
       onProgress({stage:'pipelines'});
       let active = true;
       try {
@@ -714,8 +717,8 @@ export async function createWorld(canvas, track, {
         active = false;
       }
     },
-    render(kart, dt, mode, snap = false, lapTime = '—') {
-      updateView(kart, dt, mode, snap, lapTime);
+    render(kart, dt, mode, snap = false, lapTime = '—', bestLap = '—') {
+      updateView(kart, dt, mode, snap, lapTime, bestLap);
       renderer.render(scene, camera);
     },
   };

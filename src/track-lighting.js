@@ -20,14 +20,24 @@ function atmosphere(scene, panorama) {
     ray.x.mul(.6594).add(ray.z.mul(.7518)));
   const skyUv=equirectUV(rotated);
   const height=smoothstep(-.04,.64,ray.y);
+  const dusk=float(1).sub(abs(phase.sub(1)));
+  const night=max(0,phase.sub(1));
   let photo=mix(vec3(.59,.72,.78),vec3(.15,.32,.54),height);
   if(texture) photo=textureNode(texture,skyUv).rgb;
+  // Soften the panorama seam and distant silhouettes with air that changes by weather and time.
+  const horizon=float(1).sub(smoothstep(.012,.23,abs(ray.y)));
+  const dayAir=vec3(.67,.76,.81);
+  const eveningAir=vec3(.78,.52,.39);
+  const wetAir=vec3(.39,.48,.55);
+  const nightAir=vec3(.018,.031,.052);
+  const duskPhoto=mix(photo,photo.mul(vec3(.66,.57,.59)),dusk);
+  let air=mix(dayAir,eveningAir,dusk);
+  air=mix(air,wetAir,rain);
+  air=mix(air,nightAir,night);
+  let color=duskPhoto;
   const skyMask=smoothstep(.075,.37,ray.y);
   const sunDot=max(0,dot(ray,sun));
   const luma=dot(photo,vec3(.213,.715,.072));
-  const dusk=float(1).sub(abs(phase.sub(1)));
-  const night=max(0,phase.sub(1));
-  let color=mix(photo,photo.mul(vec3(.66,.57,.59)),dusk);
   color=color.add(dusk.mul(pow(sunDot,5)).mul(skyMask)
     .mul(vec3(.57,.21,.063)).mul(float(1).sub(height.mul(.57))));
   const clouds=ray.xz.mul(float(5).div(max(.27,ray.y.add(.42)))).add(clock.mul(.012));
@@ -46,6 +56,8 @@ function atmosphere(scene, panorama) {
     .mul(stars.mul(.49).mul(height).add(moonGlow)).mul(vec3(.77,.86,1)));
   const darkValley=photo.mul(vec3(.046,.073,.118));
   color=mix(color,mix(darkValley,nightWithStars.mul(float(1).add(rain.mul(.36).mul(cloud))),skyMask),night);
+  // Apply a restrained atmospheric veil after the weather and night layers; the upper sky stays untouched.
+  color=mix(color,air,horizon.mul(mix(.055,.18,rain)));
   const sunDisk=smoothstep(.99991,.999975,sunDot);
   const sunGlow=pow(sunDot,100).mul(.29).add(pow(sunDot,13).mul(.097)).add(sunDisk.mul(6.4));
   color=color.add(float(1).sub(rain).mul(float(1).sub(night))
