@@ -302,7 +302,9 @@ function setConditionsBusy(busy) {
   get('conditions').setAttribute('aria-busy', String(busy));
   weatherControl.disabled = hourControl.disabled = busy;
   trackControl.disabled = busy || state !== 'menu';
-  get('start').disabled = get('restart').disabled = busy;
+  get('start').disabled = busy;
+  get('restart').disabled = busy;
+  get('return-garage').disabled = busy;
 }
 async function changeConditions(nextHour, nextWet, preparing) {
   syncPickers();
@@ -394,6 +396,7 @@ function mode(next) {
   get('camera').hidden = !playing;
   get('touch').hidden = !playing;
   get('restart').hidden = next !== 'pause';
+  get('return-garage').hidden = next !== 'pause';
   if (next === 'pause') {
     sound.playUiCue('pause');
     setText('mode', 'Pausado');
@@ -477,6 +480,12 @@ get('restart').addEventListener('click', () => {
   if (conditionsBusy) return;
   reset();
   mode('drive');
+});
+get('return-garage').addEventListener('click', () => {
+  if (conditionsBusy) return;
+  saveChoice('track', definition.id);
+  rememberConditions();
+  location.replace(location.pathname + location.hash);
 });
 const drivingKeys = new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight']);
 window.addEventListener('keydown', e => {

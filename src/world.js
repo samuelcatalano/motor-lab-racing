@@ -463,7 +463,7 @@ function circuit(scene, track, anisotropy, road, roadDetail, wetness, rainClock,
       ribbon(markings, track, white, edge, edge + .08, .019, slot.back, slot.front, 3);
     }
     ribbon(markings, track, white, center - .88, center + .88, .019,
-      slot.back, slot.back + .08 / track.length, 1);
+      slot.front - .08 / track.length, slot.front, 1);
   }
   for (const mat of [white, red, charcoal, rubber]) {
     const parts = markings.children.filter(mesh => mesh.material === mat).map(mesh => mesh.geometry);

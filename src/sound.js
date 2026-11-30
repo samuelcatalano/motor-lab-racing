@@ -175,7 +175,7 @@ export function makeSound(options = {}) {
     raceAudioSource.playbackRate.setValueAtTime(.76, now);
     raceAudioSource.connect(gain).connect(sfxBus);
     raceAudioSource.start(now, raceAudioLoopStart);
-    ramp(gain.gain, .13, now, .28);
+    ramp(gain.gain, .44, now, .28);
   }
   function stopRaceAudio() {
     if (!raceAudioSource) return;
@@ -356,7 +356,7 @@ export function makeSound(options = {}) {
         const speedMix = Math.max(0, Math.min(1, speed / 20));
         const throttleMix = Math.max(0, Math.min(1, throttle));
         raceAudioSource.playbackRate.setTargetAtTime(.76 + speedMix * .42 + throttleMix * .16, time, .12);
-        raceAudioGain.gain.setTargetAtTime(.13 + speedMix * .07 + throttleMix * .04, time, .14);
+        raceAudioGain.gain.setTargetAtTime(.44 + speedMix * .07 + throttleMix * .04, time, .14);
       }
       const stress = !settings.muted && active ? squeal : 0;
       for (const updateTire of tires) updateTire(stress, speed, steer, time);

@@ -66,7 +66,7 @@ export async function loadTrackFinishes(manager) {
 
 // Painted grid slots wrap from before the timing line along every track's start straight.
 export function gridMarkings(length) {
-  return Array.from({ length: 7 }, (_, index) => {
+  return Array.from({ length: 12 }, (_, index) => {
     const center = (index % 2 ? -.22 : .22);
     const front = (-3.5 - index * 3.5) / length;
     return { offsetFraction: center, front, back: front - 1.45 / length };
