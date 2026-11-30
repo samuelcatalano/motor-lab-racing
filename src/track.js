@@ -1,6 +1,7 @@
 import * as T from 'three/webgpu';
+import {kartodromoTracks} from './kartodromo-tracks.js';
 
-export const tracks = [{
+const valeDoCedro = {
   id: 'vale-do-cedro-v1',
   name: 'Vale do Cedro',
   width: 8.5,
@@ -13,13 +14,25 @@ export const tracks = [{
     [65, 9], [47, 2], [29, 12], [28, 37], [8, 55], [-25, 53],
     [-43, 35], [-40, 15], [-55, 7], [-78, 21], [-98, 12], [-108, -17],
     [-96, -44], [-65, -56], [-32, -56]],
-}];
+};
+
+export const tracks = [valeDoCedro, ...kartodromoTracks];
 
 export function makeTrack(definition) {
-  const curve = new T.CatmullRomCurve3(
-    definition.points.map(([x, z]) => new T.Vector3(x, 0, z)), true
+  let points = definition.points;
+  let coordinateScale = 1;
+  let curve = new T.CatmullRomCurve3(
+    points.map(([x, z]) => new T.Vector3(x, 0, z)), true
   );
   curve.arcLengthDivisions = 4000;
+  if (definition.referenceLength) {
+    coordinateScale = definition.referenceLength / curve.getLength();
+    points = points.map(([x, z]) => [x * coordinateScale, z * coordinateScale]);
+    curve = new T.CatmullRomCurve3(
+      points.map(([x, z]) => new T.Vector3(x, 0, z)), true
+    );
+    curve.arcLengthDivisions = 4000;
+  }
   const length = curve.getLength();
   const count = Math.ceil(length / .8);
   const samples = Array.from({length: count}, (_, i) => curve.getPointAt(i / count));
@@ -43,7 +56,11 @@ export function makeTrack(definition) {
     }
     return { distance: Math.sqrt(distance), progress: index / count };
   }
-  return {...definition, count, length, at, nearest, samples,
+  const paddock = definition.paddock && {
+    x: definition.paddock.x * coordinateScale,
+    z: definition.paddock.z * coordinateScale,
+  };
+  return {...definition, points, paddock, count, length, at, nearest, samples,
     checkpoints: definition.gates.map(progress => at(progress))};
 }
 

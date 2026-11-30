@@ -64,7 +64,7 @@ export async function loadTrackFinishes(manager) {
   return {road, sky, forest, grass, roadDetail};
 }
 
-// The grid belongs to the paddock straight and wraps through the start of the spline.
+// Painted grid slots wrap from before the timing line along every track's start straight.
 export function gridMarkings(length) {
   return Array.from({ length: 7 }, (_, index) => {
     const center = (index % 2 ? -.22 : .22);

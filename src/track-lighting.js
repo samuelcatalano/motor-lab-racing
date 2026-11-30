@@ -7,54 +7,75 @@ import { times } from './conditions.js';
 
 export const activeFloodlightCount=9;
 
-function atmosphere(scene, panorama) {
-  const texture = panorama?.photo ?? panorama?.lighting ?? null;
-  const uniforms = {
-    valley:{value:texture}, hasValley:{value:Number(Boolean(texture))}, sun:{value:new T.Vector3()},
-    phase:{value:0}, rain:{value:0}, clock:{value:0},
-  };
-  const phase=uniform(0), rain=uniform(0), clock=uniform(0), sun=uniform(new T.Vector3());
-  const skyMaterial=new T.MeshBasicNodeMaterial({side:T.BackSide,depthWrite:false,depthTest:false});
-  const ray=normalize(positionLocal);
+export function createSkyMaterial() {
+  // The sky dome is background scenery; scene-distance fog belongs on world geometry.
+  const material=new T.MeshBasicNodeMaterial({side:T.BackSide,depthWrite:false,depthTest:false});
+  material.fog=false;
+  return material;
+}
+
+export function createAtmosphereColor(ray, {photo, phase, rain, clock, sun}) {
+  ray=normalize(ray);
   const rotated=vec3(ray.x.mul(.7518).sub(ray.z.mul(.6594)),ray.y,
     ray.x.mul(.6594).add(ray.z.mul(.7518)));
   const skyUv=equirectUV(rotated);
   const height=smoothstep(-.04,.64,ray.y);
   const dusk=float(1).sub(abs(phase.sub(1)));
   const night=max(0,phase.sub(1));
-  let photo=mix(vec3(.59,.72,.78),vec3(.15,.32,.54),height);
-  if(texture) photo=textureNode(texture,skyUv).rgb;
+  let photoColor=mix(vec3(.62,.75,.85),vec3(.13,.30,.60),pow(height,.78));
+  if(photo) photoColor=textureNode(photo,skyUv).rgb;
+
+  const gradientHeight=pow(smoothstep(-.02,.72,ray.y),.82);
+  const daySky=mix(vec3(.62,.76,.87),vec3(.105,.265,.56),gradientHeight);
+  const eveningSky=mix(vec3(.84,.42,.28),vec3(.085,.14,.32),gradientHeight);
+  const nightSky=mix(vec3(.034,.061,.112),vec3(.007,.018,.048),height);
+  let upperSky=mix(daySky,eveningSky,dusk);
+  upperSky=mix(upperSky,nightSky,night);
+  // Keep the distant landscape, but replace the washed photographic sky with a time-aware gradient.
+  const skyBlend=smoothstep(-.015,.28,ray.y);
+  let color=mix(photoColor,upperSky,skyBlend);
+
+  const cloudUv=ray.xz.mul(float(2.4).div(max(.37,ray.y.add(.45))))
+    .add(vec2(clock.mul(.0026),clock.mul(.0014)));
+  const cloud=noise(cloudUv.mul(.72)).mul(.62)
+    .add(noise(cloudUv.mul(2.5)).mul(.27))
+    .add(noise(cloudUv.mul(5.5)).mul(.11));
+  const cloudCover=smoothstep(.51,.65,cloud);
+  const sunDot=max(0,dot(ray,sun));
+  const sunlit=smoothstep(.06,.46,sunDot);
+  const dayCloud=mix(vec3(.32,.39,.49),vec3(.93,.95,.97),sunlit);
+  const eveningCloud=mix(vec3(.27,.22,.25),vec3(.99,.58,.36),sunlit);
+  const moon=max(dot(normalize(vec3(.39,.34,-.79)),ray),0);
+  const nightCloud=mix(vec3(.018,.028,.052),vec3(.17,.23,.34),pow(moon,12));
+  let cloudColor=mix(dayCloud,eveningCloud,dusk);
+  cloudColor=mix(cloudColor,nightCloud,night);
+  const cloudOpacity=cloudCover.mul(smoothstep(.07,.24,ray.y))
+    .mul(float(1).sub(rain)).mul(.82);
+  color=mix(color,cloudColor,cloudOpacity);
+
   // Soften the panorama seam and distant silhouettes with air that changes by weather and time.
   const horizon=float(1).sub(smoothstep(.012,.23,abs(ray.y)));
   const dayAir=vec3(.67,.76,.81);
   const eveningAir=vec3(.78,.52,.39);
   const wetAir=vec3(.39,.48,.55);
   const nightAir=vec3(.018,.031,.052);
-  const duskPhoto=mix(photo,photo.mul(vec3(.66,.57,.59)),dusk);
   let air=mix(dayAir,eveningAir,dusk);
   air=mix(air,wetAir,rain);
   air=mix(air,nightAir,night);
-  let color=duskPhoto;
   const skyMask=smoothstep(.075,.37,ray.y);
-  const sunDot=max(0,dot(ray,sun));
-  const luma=dot(photo,vec3(.213,.715,.072));
+  const luma=dot(photoColor,vec3(.213,.715,.072));
   color=color.add(dusk.mul(pow(sunDot,5)).mul(skyMask)
     .mul(vec3(.57,.21,.063)).mul(float(1).sub(height.mul(.57))));
-  const clouds=ray.xz.mul(float(5).div(max(.27,ray.y.add(.42)))).add(clock.mul(.012));
-  const cloud=noise(clouds).mul(.6).add(noise(clouds.mul(2.7)).mul(.29))
-    .add(noise(clouds.mul(6)).mul(.11));
   const overcast=mix(vec3(.091,.121,.147),vec3(.33,.36,.41),smoothstep(.18,.86,cloud));
   const rainValley=mix(vec3(luma).mul(vec3(.46,.53,.59)),overcast,skyMask.mul(.89));
   color=mix(color,rainValley,rain);
-  const nightSky=mix(vec3(.034,.061,.112),vec3(.007,.018,.048),height);
   const starField=skyUv.mul(vec2(900,440));
   const stars=step(.994,hash(floor(starField)))
     .mul(float(1).sub(smoothstep(.055,.30,length(fract(starField).sub(.5)))));
-  const moon=max(dot(normalize(vec3(.39,.34,-.79)),ray),0);
   const moonGlow=smoothstep(.99993,.99998,moon).mul(.81).add(pow(moon,210).mul(.039));
   const nightWithStars=nightSky.add(float(1).sub(rain)
     .mul(stars.mul(.49).mul(height).add(moonGlow)).mul(vec3(.77,.86,1)));
-  const darkValley=photo.mul(vec3(.046,.073,.118));
+  const darkValley=photoColor.mul(vec3(.046,.073,.118));
   color=mix(color,mix(darkValley,nightWithStars.mul(float(1).add(rain.mul(.36).mul(cloud))),skyMask),night);
   // Apply a restrained atmospheric veil after the weather and night layers; the upper sky stays untouched.
   color=mix(color,air,horizon.mul(mix(.055,.18,rain)));
@@ -63,7 +84,19 @@ function atmosphere(scene, panorama) {
   color=color.add(float(1).sub(rain).mul(float(1).sub(night))
     .mul(mix(vec3(1,.71,.37),vec3(1,.46,.19),dusk)).mul(sunGlow)
     .mul(smoothstep(.06,.155,ray.y)));
-  skyMaterial.colorNode=color;
+  return color;
+}
+
+function atmosphere(scene, panorama) {
+  // The HDR environment remains available for reflections, but it is not a sky backdrop.
+  const texture = panorama?.photo ?? null;
+  const uniforms = {
+    valley:{value:texture}, hasValley:{value:Number(Boolean(texture))}, sun:{value:new T.Vector3()},
+    phase:{value:0}, rain:{value:0}, clock:{value:0},
+  };
+  const phase=uniform(0), rain=uniform(0), clock=uniform(0), sun=uniform(new T.Vector3());
+  const skyMaterial=createSkyMaterial();
+  skyMaterial.colorNode=createAtmosphereColor(positionLocal, {photo:texture,phase,rain,clock,sun});
   const sky = new T.Mesh(new T.SphereGeometry(1320,48,28),skyMaterial);
   sky.renderOrder = -100;
   sky.frustumCulled = false;

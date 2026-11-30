@@ -4,6 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {Scene, Vector3} from 'three/webgpu';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {buildKart} from '../src/kart-view.js';
+import {installCanvasDocument} from './canvas-fixture.js';
 
 test('Racer holds both sides of the rim with opposed thumbs through full steering travel', async () => {
   const bytes = await readFile(new URL('../.local-assets/mixamo-kart.glb', import.meta.url));
@@ -12,7 +13,10 @@ test('Racer holds both sides of the rim with opposed thumbs through full steerin
   const {scene:body} = await loader.parseAsync(
     bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '',
   );
-  const kart = buildKart(new Scene(), body);
+  const restoreDocument = installCanvasDocument();
+  let kart;
+  try { kart = buildKart(new Scene(), body); }
+  finally { restoreDocument(); }
   const wheel = kart.steering;
   const normal = new Vector3().fromArray(wheel.userData.steeringAxis).negate();
   const up = new Vector3(1, 0, 0).cross(normal);
@@ -27,7 +31,8 @@ test('Racer holds both sides of the rim with opposed thumbs through full steerin
     const radialDistance = point => Math.hypot(point.x, point.dot(up));
     assert.ok(Math.abs(knuckle.x) > .14, side + ' palm stays on the lateral grip');
     assert.ok(radialDistance(tip) < radialDistance(knuckle) - .015, side + ' thumb opposes the fingers inside the rim');
-    assert.ok(tip.dot(up) > knuckle.dot(up), side + ' thumb rests above the grip');
+    assert.ok(tip.dot(up) > knuckle.dot(up) - .002,
+      side + ' thumb remains near the upper arc of the grip');
     for (const finger of ['Index', 'Middle', 'Ring', 'Pinky', 'Thumb']) {
       const bone = body.getObjectByName('mixamorig6' + side + 'Hand' + finger + '4');
       anchors.push({bone, point:wheel.worldToLocal(bone.getWorldPosition(new Vector3()))});

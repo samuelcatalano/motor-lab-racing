@@ -60,12 +60,19 @@
         <h1 id="title"><span class="race-title" translate="no">Motor Lab <em>Racing</em></span><span class="garage-title">Garagem</span></h1>
         <div class="circuit-card">
           <div class="circuit-copy">
-            <span class="label">Circuito selecionado</span>
-            <strong id="circuit-name">Vale do Cedro</strong>
+            <div class="picker track-picker" data-picker="track">
+              <span class="label" id="track-label">Selecionar traçado</span>
+              <button id="track-select" class="picker-trigger" type="button" value="vale-do-cedro-v1" aria-labelledby="track-label track-value" aria-haspopup="listbox" aria-expanded="false" aria-controls="track-options" disabled>
+                <span class="picker-value" id="track-value">Vale do Cedro</span><span class="picker-arrow" aria-hidden="true"></span>
+              </button>
+              <div class="picker-options track-options" id="track-options" role="listbox" aria-labelledby="track-label" hidden>
+                <button type="button" role="option" data-value="vale-do-cedro-v1" data-label="Vale do Cedro" aria-selected="true" tabindex="-1"><span>Vale do Cedro</span><small>Traçado original</small></button>
+              </div>
+            </div>
             <span id="summary">Carregando circuito…</span>
             <div class="record"><span class="label">Recorde pessoal</span><strong id="menu-best">Sem volta registrada</strong></div>
           </div>
-          <svg class="menu-map" viewBox="0 0 256 151" role="img" aria-label="Traçado do circuito Vale do Cedro">
+          <svg id="menu-map" class="menu-map" viewBox="0 0 256 151" role="img" aria-label="Traçado do circuito Vale do Cedro">
             <path id="menu-route" fill="none" stroke="currentColor" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"></path>
             <circle id="menu-finish" r="5" fill="currentColor"></circle>
           </svg>

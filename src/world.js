@@ -457,15 +457,13 @@ function circuit(scene, track, anisotropy, road, roadDetail, wetness, rainClock,
         from, to, 40, true);
     }
   }
-  if (track.paddock) {
-    for (const slot of gridMarkings(track.length)) {
-      const center = slot.offsetFraction * track.width;
-      for (const edge of [center - .88, center + .80]) {
-        ribbon(markings, track, white, edge, edge + .08, .019, slot.back, slot.front, 3);
-      }
-      ribbon(markings, track, white, center - .88, center + .88, .019,
-        slot.back, slot.back + .08 / track.length, 1);
+  for (const slot of gridMarkings(track.length)) {
+    const center = slot.offsetFraction * track.width;
+    for (const edge of [center - .88, center + .80]) {
+      ribbon(markings, track, white, edge, edge + .08, .019, slot.back, slot.front, 3);
     }
+    ribbon(markings, track, white, center - .88, center + .88, .019,
+      slot.back, slot.back + .08 / track.length, 1);
   }
   for (const mat of [white, red, charcoal, rubber]) {
     const parts = markings.children.filter(mesh => mesh.material === mat).map(mesh => mesh.geometry);

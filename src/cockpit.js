@@ -2,7 +2,7 @@ import * as T from 'three/webgpu';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 export const helmetLayer = 1;
-export const cockpitFov = 78;
+export const cockpitFov = 79;
 
 function instrument(steering) {
   const mount = new T.Group();

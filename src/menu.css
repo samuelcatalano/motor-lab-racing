@@ -135,8 +135,10 @@ main[data-pre-grid][data-loading="true"] .circuit-card {
   background: none;
 }
 .circuit-copy { display: grid; gap: 5px; min-width: 0; }
+.circuit-card.picker-open { position: relative; z-index: 6; }
 [data-pre-grid] .circuit-card strong { font-size: 1.5rem; letter-spacing: .015em; }
 [data-pre-grid] #summary { max-width: 30ch; font-size: .72rem; }
+.track-picker { width: min(100%, 330px); }
 /* The personal record lives inside the circuit card now, one reading group instead of a separate row. */
 [data-pre-grid] .circuit-copy .record { width: auto; margin: 6px 0 0; padding: 0; gap: 12px; align-items: baseline; justify-content: space-between; }
 .menu-map { flex: 0 0 140px; width: 140px; height: 82px; overflow: visible; color: #ffd433; }
@@ -300,7 +302,7 @@ main[data-pre-grid][data-loading="true"][data-ready="true"] .controls-help { dis
   }
   main[data-pre-grid] #menu .circuit-card {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(70px, 28%);
+    grid-template-columns: minmax(0, 1fr) 124px;
     gap: 10px;
     margin: 0 0 20px;
     padding: 13px 0 14px;
@@ -486,7 +488,7 @@ main[data-pre-grid][data-loading="true"][data-ready="true"] .controls-help { dis
   main[data-pre-grid] #menu .circuit-card {
     grid-area: circuit;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 58px;
+    grid-template-columns: minmax(0, 1fr) 104px;
     gap: 10px;
     min-height: 0;
     margin: 0;
@@ -515,8 +517,8 @@ main[data-pre-grid][data-loading="true"][data-ready="true"] .controls-help { dis
   [data-pre-grid] #menu-best { color: #f5eee0; font-size: .67rem; }
   [data-pre-grid] .menu-map {
     align-self: center;
-    width: 58px;
-    height: 50px;
+    width: 104px;
+    height: auto;
     padding: 2px;
     color: #ffd433;
   }
@@ -542,7 +544,7 @@ main[data-pre-grid][data-loading="true"][data-ready="true"] .controls-help { dis
     top: calc(100% + 5px);
     bottom: auto;
     max-height: 45vh;
-    background: #122039f5;
+    background: #122039;
     color: #f5eee0;
     box-shadow: 0 12px 28px #02080f99;
   }

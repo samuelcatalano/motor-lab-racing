@@ -6,19 +6,27 @@ import { makeSound } from './sound.js';
 import { times } from './conditions.js';
 
 const get = id => document.getElementById(id);
+const routeParams = new URLSearchParams(location.search);
+const requestedTrackId = routeParams.get('track');
+const requestedAutoStart = routeParams.get('start') === '1';
 if (location.search) history.replaceState(history.state, '', location.pathname + location.hash);
-const definition = tracks[0];
-const track = makeTrack(definition);
 let storage;
 try { storage = window.localStorage; } catch { storage = null; }
-const sound = makeSound({storage});
 const readChoice = key => { try { return storage?.getItem('mlr.' + key); } catch { return null; } };
 const saveChoice = (key, value) => { try { storage?.setItem('mlr.' + key, value); } catch { /* Storage is optional. */ } };
+const definition = tracks.find(item => item.id === requestedTrackId)
+  ?? tracks.find(item => item.id === readChoice('track'))
+  ?? tracks[0];
+const autoStartAfterLoad = requestedAutoStart && definition.id === requestedTrackId;
+const track = makeTrack(definition);
+const sound = makeSound({storage});
 const weatherControl = get('weather'), hourControl = get('hour');
 let wet = readChoice('weather') === 'rain';
 const savedTime = readChoice('period');
 let hour = Object.hasOwn(times, savedTime) ? savedTime : 'day';
 let timer = makeTimer(track, storage, wet);
+let selectedDefinition = definition;
+let selectedTrack = track;
 const periodNames = {day:'Dia', dusk:'Final da tarde', night:'Noite'};
 const preGridRoot = document.querySelector('main');
 const loadingStepNames = {webgpu:'WebGPU', models:'kart e piloto', track:'pista'};
@@ -45,12 +53,14 @@ let openPicker = null;
 let conditionsBusy = true;
 function makePicker(trigger) {
   const box = trigger.closest('.picker');
+  const card = box.closest('.circuit-card');
   const list = get(trigger.getAttribute('aria-controls'));
   const options = [...list.querySelectorAll('[role="option"]')];
   const close = restoreFocus => {
     if (list.hidden) return;
     list.hidden = true;
     box.classList.remove('is-open');
+    card?.classList.remove('picker-open');
     trigger.setAttribute('aria-expanded', 'false');
     if (openPicker?.trigger === trigger) openPicker = null;
     if (restoreFocus) trigger.focus();
@@ -60,6 +70,7 @@ function makePicker(trigger) {
     openPicker?.close(false);
     list.hidden = false;
     box.classList.add('is-open');
+    card?.classList.add('picker-open');
     trigger.setAttribute('aria-expanded', 'true');
     openPicker = {trigger, close};
     options.find(option => option.dataset.value === trigger.value)?.focus();
@@ -109,10 +120,33 @@ function makePicker(trigger) {
   });
   return {set};
 }
+const trackControl = get('track-select');
+const trackOptions = get('track-options');
+trackOptions.replaceChildren(...tracks.map(item => {
+  const option = document.createElement('button');
+  option.type = 'button';
+  option.setAttribute('role', 'option');
+  option.dataset.value = item.id;
+  option.dataset.label = item.name;
+  option.setAttribute('aria-selected', String(item.id === definition.id));
+  option.tabIndex = -1;
+  const name = document.createElement('span');
+  name.textContent = item.name;
+  const detail = document.createElement('small');
+  detail.textContent = item.source
+    ? item.referenceLength
+      ? 'Nova Odessa - ' + item.referenceLength + ' m'
+      : 'Nova Odessa - metragem não publicada'
+    : item.referenceLength ? item.referenceLength + ' m' : 'Traçado original';
+  option.append(name, detail);
+  return option;
+}));
+const trackPicker = makePicker(trackControl);
 const weatherPicker = makePicker(weatherControl), hourPicker = makePicker(hourControl);
 function syncPickers() {
   weatherPicker.set(wet ? 'rain' : 'clear');
   hourPicker.set(hour);
+  trackPicker.set(selectedDefinition.id);
 }
 syncPickers();
 let kart = spawn(track), camera = 0, time = 0, accumulator = 0;
@@ -170,7 +204,8 @@ function applyConditions() {
   garage?.setConditions(hour, wet);
   syncPreGridConditions();
   setText('conditions-hud', periodNames[hour] + ' · ' + (wet ? 'Chuva' : 'Céu aberto'));
-  setText('menu-best', timer.best ? format(timer.best) : 'Sem volta registrada');
+  const selectedBest = makeTimer(selectedTrack, storage, wet).best;
+  setText('menu-best', selectedBest ? format(selectedBest) : 'Sem volta registrada');
   snap = true;
 }
 function rememberConditions() {
@@ -266,6 +301,7 @@ function setConditionsBusy(busy) {
   if (busy) openPicker?.close(false);
   get('conditions').setAttribute('aria-busy', String(busy));
   weatherControl.disabled = hourControl.disabled = busy;
+  trackControl.disabled = busy || state !== 'menu';
   get('start').disabled = get('restart').disabled = busy;
 }
 async function changeConditions(nextHour, nextWet, preparing) {
@@ -335,6 +371,7 @@ hourControl.addEventListener('change', () => {
 function mode(next) {
   if (next === 'drive' && conditionsBusy) return;
   state = next;
+  trackControl.disabled = next !== 'menu' || conditionsBusy;
   sound.setMode(next);
   const playing = next === 'drive';
   if (playing) {
@@ -401,6 +438,14 @@ function requestLandscapeOnMobile() {
 }
 get('start').addEventListener('click', async () => {
   if (conditionsBusy) return;
+  if (state === 'menu' && selectedDefinition.id !== definition.id) {
+    saveChoice('track', selectedDefinition.id);
+    const nextUrl = new URL(location.href);
+    nextUrl.searchParams.set('track', selectedDefinition.id);
+    nextUrl.searchParams.set('start', '1');
+    location.replace(nextUrl);
+    return;
+  }
   requestLandscapeOnMobile();
   void sound.activate();
   sound.playUiCue('start');
@@ -486,9 +531,32 @@ const ctx = map.getContext('2d');
 const trackMap = makeTrackMap(track);
 const route = new Path2D(trackMap.path);
 const finish = trackMap.project(track.checkpoints[0].point);
-get('menu-route').setAttribute('d', trackMap.path);
-get('menu-finish').setAttribute('cx', finish.x);
-get('menu-finish').setAttribute('cy', finish.y);
+const menuRoute = get('menu-route');
+const menuFinish = get('menu-finish');
+function updateTrackSelection(nextDefinition, persist = true) {
+  selectedDefinition = nextDefinition;
+  selectedTrack = makeTrack(nextDefinition);
+  trackPicker.set(nextDefinition.id);
+  setText('summary', nextDefinition.approximate
+    ? 'Traçado provisório de Nova Odessa · metragem não publicada'
+    : nextDefinition.referenceLength
+      ? 'Contra o relógio · Nova Odessa - ' + Math.round(selectedTrack.length) + ' m · sentido horário'
+      : 'Contra o relógio · ' + Math.round(selectedTrack.length) + ' m de circuito · sessão solo');
+  const best = makeTimer(selectedTrack, storage, wet).best;
+  setText('menu-best', best ? format(best) : 'Sem volta registrada');
+  const selectedMap = makeTrackMap(selectedTrack);
+  const selectedFinish = selectedMap.project(selectedTrack.checkpoints[0].point);
+  menuRoute.setAttribute('d', selectedMap.path);
+  menuFinish.setAttribute('cx', selectedFinish.x);
+  menuFinish.setAttribute('cy', selectedFinish.y);
+  get('menu-map').setAttribute('aria-label', 'Traçado do circuito ' + nextDefinition.name);
+  if (persist) saveChoice('track', nextDefinition.id);
+}
+trackControl.addEventListener('change', () => {
+  const next = tracks.find(item => item.id === trackControl.value);
+  if (next) updateTrackSelection(next);
+});
+updateTrackSelection(selectedDefinition, false);
 function dashboard() {
   const elapsed = timer.elapsed(time);
   const lapTime = format(elapsed);
@@ -563,15 +631,17 @@ async function startGame() {
     applyConditions();
     world.render(kart, 0, camera, true);
     snap = false;
-    setText('circuit-name', track.name);
-    setText('summary', 'Contra o relógio · ' + Math.round(track.length) + ' m de circuito · sessão solo');
-    setText('menu-best', timer.best ? format(timer.best) : 'Sem volta registrada');
+    updateTrackSelection(selectedDefinition, false);
     await afterPaint();
     initializing = false;
     showMenuReady();
     setConditionsBusy(false);
     window.addEventListener('resize', () => { snap = true; });
     requestAnimationFrame(frame);
+    if (autoStartAfterLoad) {
+      reset();
+      mode('drive');
+    }
   } catch (error) {
     initializing = false;
     closeGarage();

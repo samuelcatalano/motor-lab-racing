@@ -4,13 +4,19 @@ import {readFile} from 'node:fs/promises';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {Scene, Vector3} from 'three/webgpu';
 import {buildKart} from '../src/kart-view.js';
+import {installCanvasDocument} from './canvas-fixture.js';
 
 test('garage grip keeps wrists near neutral, mirrors both hands and keeps palms on the rim', async () => {
   const bytes = await readFile(new URL('../public/assets/kart/garage-kart.glb', import.meta.url));
   const loader = new GLTFLoader();
   loader.register(() => ({name:'geometry-only', loadTexture:() => Promise.resolve(null)}));
   const {scene:body} = await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '');
-  const scene = new Scene(), kart = buildKart(scene, body), wheel = kart.steering;
+  const scene = new Scene();
+  const restoreDocument = installCanvasDocument();
+  let kart;
+  try { kart = buildKart(scene, body); }
+  finally { restoreDocument(); }
+  const wheel = kart.steering;
   const normal = new Vector3().fromArray(wheel.userData.steeringAxis).negate().normalize();
   const up = new Vector3(1, 0, 0).cross(normal);
   const radius = p => Math.hypot(p.x, p.dot(up));

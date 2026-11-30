@@ -125,9 +125,10 @@ export function mountDriverRig(body, root, wheel) {
   const head = body?.getObjectByName('RigHead');
   if (!spine || !head) return null;
   const rigData = body.getObjectByName('LippiRig')?.userData;
+  const racerRig = rigData?.assetSource === 'Adobe Mixamo Racer';
   const authoredGrip = rigData?.cockpitGripAuthored === true ||
     rigData?.garageGripAuthored === true || body.userData.garageGripAuthored === true;
-  const detailedRacer = !authoredGrip && Boolean(body.getObjectByName('Racer_|_glove_cuff_L'));
+  const detailedRacer = racerRig && !authoredGrip;
 
   root.updateWorldMatrix(true, true);
   const spineRest = spine.quaternion.clone();
@@ -144,7 +145,9 @@ export function mountDriverRig(body, root, wheel) {
     const pose = limb(upper, lower, hand);
     const grip = wheel.worldToLocal(pose.tip);
     const gripOrientation = relativeQuaternion(hand, wheel);
-    const fingers = detailedRacer ? racerFingerBones(hand) : null;
+    const fingerBones = racerRig ? racerFingerBones(hand) : null;
+    const fingers = detailedRacer ? fingerBones : null;
+    const fingerDirection = fingerBones?.get('HandMiddle1')?.position.clone().normalize() ?? null;
     let rimNormal;
     if (detailedRacer) {
       // Opposed palms sit at nine and three, with the thumbs on the inner rim.
@@ -173,16 +176,19 @@ export function mountDriverRig(body, root, wheel) {
     }
     return {
       ...pose, twist, twistRest:twist?.quaternion.clone(),
-      pole:spine.worldToLocal(pose.joint), grip, gripOrientation, fingers, rimNormal,
+      handRestInverse:pose.end.quaternion.clone().invert(),
+      pole:spine.worldToLocal(pose.joint), grip, gripOrientation, fingers, fingerDirection, rimNormal,
     };
   });
   const legs = ['L', 'R'].map(side => mountLeg(body, root, side)).filter(Boolean);
 
   const delta = new Quaternion(), wheelRotation = new Quaternion(), turn = new Quaternion();
+  const wristDelta = new Quaternion(), wristShare = new Quaternion();
   const footRotation = new Quaternion(), kartRotation = new Quaternion();
   const leanAngles = new Euler();
   const start = new Vector3(), tip = new Vector3(), pole = new Vector3(), joint = new Vector3();
   const axis = new Vector3(), bend = new Vector3(), local = new Vector3();
+  const handDirection = new Vector3();
   function aimLimb(pose) {
     pose.upper.getWorldPosition(start);
     solveElbow(start, tip, pole, pose.upperLength, pose.lowerLength, joint, axis, bend);
@@ -200,14 +206,27 @@ export function mountDriverRig(body, root, wheel) {
 
     for (const arm of arms) {
       wheel.localToWorld(tip.copy(arm.grip));
-      spine.localToWorld(pole.copy(arm.pole));
+      if (arm.fingerDirection) {
+        // Swivel each elbow so the forearm approaches the wheel-aligned hand naturally.
+        handDirection.copy(arm.fingerDirection).applyQuaternion(arm.gripOrientation)
+          .applyQuaternion(wheelRotation);
+        arm.upper.getWorldPosition(start);
+        axis.subVectors(tip, start).normalize();
+        bend.copy(handDirection).addScaledVector(axis, -handDirection.dot(axis));
+        if (bend.lengthSq() > 1e-8) pole.copy(start).addScaledVector(bend.normalize(), -1);
+        else spine.localToWorld(pole.copy(arm.pole));
+      } else {
+        spine.localToWorld(pole.copy(arm.pole));
+      }
       aimLimb(arm);
       arm.lower.getWorldQuaternion(turn).invert();
       arm.end.quaternion.copy(turn).multiply(wheelRotation).multiply(arm.gripOrientation);
       arm.end.updateWorldMatrix(false, true);
       if (arm.twist) {
-        // Share the bend across the wrist without moving the hand or its fingers.
-        arm.twist.quaternion.copy(arm.twistRest).slerp(arm.end.quaternion, .5);
+        // Distribute only steering rotation, preserving the twist bone's own bind pose.
+        wristDelta.copy(arm.end.quaternion).multiply(arm.handRestInverse);
+        wristShare.identity().slerp(wristDelta, .5);
+        arm.twist.quaternion.copy(arm.twistRest).multiply(wristShare);
         arm.twist.updateWorldMatrix(false, false);
       }
       if (arm.fingers) {
