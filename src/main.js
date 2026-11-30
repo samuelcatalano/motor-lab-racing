@@ -287,6 +287,7 @@ async function changeConditions(nextHour, nextWet, preparing) {
     await afterPaint();
     await world.prepareConditions(nextHour, nextWet, progress => loadingProgress(progress, preparing), {
       kart:candidateKart, mode:camera, lapTime:weatherChanged ? '—' : format(timer.elapsed(time)),
+      bestLap:format(timer.best),
     });
     hour = nextHour;
     wet = nextWet;
@@ -307,7 +308,7 @@ async function changeConditions(nextHour, nextWet, preparing) {
     applyConditions();
     syncPickers();
     try {
-      world.render(kart, 0, camera, true, format(timer.elapsed(time)));
+      world.render(kart, 0, camera, true, format(timer.elapsed(time)), format(timer.best));
       snap = false;
     } catch (restoreError) {
       console.error('Não foi possível redesenhar a condição anterior', restoreError);
@@ -508,7 +509,7 @@ function dashboard() {
   ctx.stroke(route);
   ctx.fillStyle = '#fff';
   ctx.fillRect(finish.x - 4, finish.y - 4, 8, 8);
-  ctx.fillStyle = '#ffcf61';
+  ctx.fillStyle = '#ffd433';
   ctx.beginPath();
   const position = trackMap.project(kart);
   ctx.arc(position.x, position.y, 6, 0, Math.PI * 2);
@@ -529,7 +530,7 @@ function frame(now) {
     }
     sound.update(true, kart.speed, input.throttle, kart.squeal, kart.steer, wet ? 1 : 0);
     const lapTime = dashboard();
-    world.render(kart, dt, camera, snap, lapTime);
+    world.render(kart, dt, camera, snap, lapTime, format(timer.best));
     snap = false;
   } else {
     sound.update(false, 0, 0);

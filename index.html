@@ -28,7 +28,7 @@
             <button id="sound" type="button" aria-pressed="false">Som</button>
             <p class="audio-heading">Mixagem de áudio</p>
             <label for="volume-master">Geral <input id="volume-master" type="range" min="0" max="1" step="0.01" value="1"></label>
-            <label for="volume-music">Música <input id="volume-music" type="range" min="0" max="1" step="0.01" value="1"></label>
+            <label for="volume-music">Motor <input id="volume-music" type="range" min="0" max="1" step="0.01" value="1"></label>
             <label for="volume-sfx">Efeitos <input id="volume-sfx" type="range" min="0" max="1" step="0.01" value="1"></label>
             <label for="volume-ambient">Ambiente <input id="volume-ambient" type="range" min="0" max="1" step="0.01" value="1"></label>
           </div>
@@ -57,7 +57,7 @@
     <section id="menu" class="overlay" aria-labelledby="title">
       <div class="panel">
         <p class="eyebrow" id="mode">Contra o relógio</p>
-        <h1 id="title" aria-label="Motor Lab Racing" translate="no"><span>MOTOR LAB</span><em>RACING</em></h1>
+        <h1 id="title"><span class="race-title" translate="no">Motor Lab <em>Racing</em></span><span class="garage-title">Garagem</span></h1>
         <div class="circuit-card">
           <div class="circuit-copy">
             <span class="label">Circuito selecionado</span>
@@ -111,16 +111,28 @@
           <button id="restart" type="button" hidden>Nova sessão</button>
           <button id="reload" type="button" hidden>Recarregar jogo</button>
         </div>
-        <details class="controls-help">
-          <summary>Controles <span aria-hidden="true">⌄</span></summary>
+        <section class="controls-help" aria-labelledby="controls-heading">
+          <h2 class="controls-heading" id="controls-heading">Controles</h2>
           <dl class="keys">
-            <div><dt><kbd>W</kbd> <kbd>S</kbd></dt><dd>Acelerar / frear</dd></div>
-            <div><dt><kbd>A</kbd> <kbd>D</kbd></dt><dd>Dirigir</dd></div>
+            <div>
+              <dt>
+                <span class="key-pair"><kbd>W</kbd><span class="key-or">ou</span><kbd aria-label="seta para cima">↑</kbd></span>
+                <span class="key-pair"><kbd>S</kbd><span class="key-or">ou</span><kbd aria-label="seta para baixo">↓</kbd></span>
+              </dt>
+              <dd>Acelerar / frear</dd>
+            </div>
+            <div>
+              <dt>
+                <span class="key-pair"><kbd>A</kbd><span class="key-or">ou</span><kbd aria-label="seta para esquerda">←</kbd></span>
+                <span class="key-pair"><kbd>D</kbd><span class="key-or">ou</span><kbd aria-label="seta para direita">→</kbd></span>
+              </dt>
+              <dd>Direção</dd>
+            </div>
             <div><dt><kbd>C</kbd></dt><dd>Câmera</dd></div>
             <div><dt><kbd>R</kbd></dt><dd>Reposicionar</dd></div>
             <div><dt><kbd>Esc</kbd></dt><dd>Pausar</dd></div>
           </dl>
-        </details>
+        </section>
       </div>
     </section>
 
