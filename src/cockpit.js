@@ -41,39 +41,46 @@ function instrument(steering) {
   const ctx = canvas.getContext('2d');
   const map = new T.CanvasTexture(canvas);
   map.colorSpace = T.SRGBColorSpace;
-  const lcd = new T.Mesh(new T.PlaneGeometry(.128, .056), new T.MeshStandardMaterial({
+  const lcd = new T.Mesh(new T.PlaneGeometry(.128, .056), new T.MeshPhysicalMaterial({
     map, emissiveMap:map, emissive:0x29291f, emissiveIntensity:.18,
-    roughness:.68, metalness:.04,
+    roughness:.5, metalness:.03, clearcoat:.34, clearcoatRoughness:.22,
   }));
   lcd.position.z = .0162;
   mount.add(lcd);
 
-  let previousSpeed, previousLap;
+  let previousSpeed, previousLap, previousBest;
   return {
     mount,
-    draw(speed, lap) {
-      if (speed === previousSpeed && lap === previousLap) return;
+    draw(speed, lap, best) {
+      if (speed === previousSpeed && lap === previousLap && best === previousBest) return;
       previousSpeed = speed;
       previousLap = lap;
+      previousBest = best;
       ctx.fillStyle = '#111713';
       ctx.fillRect(0, 0, 512, 226);
-      ctx.strokeStyle = '#a78034';
+      ctx.strokeStyle = '#d6b62a';
       ctx.lineWidth = 3;
       ctx.strokeRect(7, 7, 498, 212);
       ctx.beginPath();
-      ctx.moveTo(233, 26);
-      ctx.lineTo(233, 200);
+      ctx.moveTo(220, 24);
+      ctx.lineTo(220, 202);
       ctx.stroke();
       ctx.fillStyle = '#bfc7bc';
-      ctx.font = 'bold 26px monospace';
-      ctx.fillText('km/h', 23, 48);
-      ctx.fillText('VOLTA', 260, 48);
+      ctx.font = 'bold 25px monospace';
+      ctx.fillText('km/h', 20, 48);
+      ctx.fillText('VOLTA', 243, 48);
       ctx.fillStyle = '#f0ede2';
       ctx.font = 'bold 112px monospace';
-      ctx.fillText(String(speed).padStart(2, '0').slice(-3), 17, 164, 205);
-      ctx.fillStyle = '#e2b553';
-      ctx.font = 'bold 44px monospace';
-      ctx.fillText(lap, 258, 142, 225);
+      ctx.fillText(String(speed).padStart(3, '0').slice(-3), 17, 164, 195);
+      ctx.fillStyle = '#ffd433';
+      ctx.font = 'bold 31px monospace';
+      ctx.fillText(lap, 243, 102, 245);
+      ctx.fillStyle = '#89958b';
+      ctx.font = 'bold 22px monospace';
+      ctx.fillText('MELHOR', 243, 145);
+      ctx.fillStyle = '#d9ded4';
+      ctx.font = 'bold 27px monospace';
+      ctx.fillText(best, 243, 181, 245);
       map.needsUpdate = true;
     },
   };
@@ -135,9 +142,9 @@ export function makeCockpit({group, steering}) {
   const panel = instrument(steering);
   const center = group.worldToLocal(steering.getWorldPosition(new T.Vector3()));
   return {
-    show(active, speed, lap) {
+    show(active, speed, lap, best) {
       panel.mount.visible = active;
-      if (active) panel.draw(Math.round(speed * 3.6), lap);
+      if (active) panel.draw(Math.round(speed * 3.6), lap, best);
     },
     frame(eye, target, narrow, kart, dt) {
       const frameDelta = Math.min(.05, Math.max(0, dt || 0));

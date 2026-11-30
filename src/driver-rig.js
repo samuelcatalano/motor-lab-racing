@@ -140,6 +140,7 @@ export function mountDriverRig(body, root, wheel) {
     const upper = body.getObjectByName('RigUpperArm' + side);
     const lower = body.getObjectByName('RigForearm' + side);
     const hand = body.getObjectByName('RigHand' + side);
+    const twist = body.getObjectByName('RigWristTwist' + side);
     const pose = limb(upper, lower, hand);
     const grip = wheel.worldToLocal(pose.tip);
     const gripOrientation = relativeQuaternion(hand, wheel);
@@ -171,7 +172,7 @@ export function mountDriverRig(body, root, wheel) {
       collar.quaternion.premultiply(new Quaternion().setFromAxisAngle(shoulderAxis, side === 'L' ? -.4 : .4));
     }
     return {
-      ...pose,
+      ...pose, twist, twistRest:twist?.quaternion.clone(),
       pole:spine.worldToLocal(pose.joint), grip, gripOrientation, fingers, rimNormal,
     };
   });
@@ -204,6 +205,11 @@ export function mountDriverRig(body, root, wheel) {
       arm.lower.getWorldQuaternion(turn).invert();
       arm.end.quaternion.copy(turn).multiply(wheelRotation).multiply(arm.gripOrientation);
       arm.end.updateWorldMatrix(false, true);
+      if (arm.twist) {
+        // Share the bend across the wrist without moving the hand or its fingers.
+        arm.twist.quaternion.copy(arm.twistRest).slerp(arm.end.quaternion, .5);
+        arm.twist.updateWorldMatrix(false, false);
+      }
       if (arm.fingers) {
         wrapRacerFingers(arm.fingers, wheel, arm.rimNormal);
         arm.fingers = null;

@@ -63,7 +63,7 @@ function makeNumberPlate() {
   canvas.width = 128;
   canvas.height = 96;
   const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#eeb33d';
+  ctx.fillStyle = '#ffd433';
   ctx.fillRect(0, 0, 128, 96);
   ctx.strokeStyle = '#28241b';
   ctx.lineWidth = 5;
@@ -86,7 +86,7 @@ function makeSuitName() {
   const ctx = canvas.getContext('2d');
   ctx.fillStyle = '#ffe05c';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.strokeStyle = '#b8872c';
+  ctx.strokeStyle = '#a88900';
   ctx.lineWidth = 4;
   ctx.setLineDash([8, 7]);
   ctx.strokeRect(13, 13, 486, 214);
@@ -258,13 +258,147 @@ export function driverAttitude(speed, steer, brake) {
   return {lean: .062 * steer * moving, pitch: .07 * brake * moving, look: .168 * steer * moving};
 }
 
+function steeringSuede() {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#171917';
+  ctx.fillRect(0, 0, 128, 128);
+  let seed = 37;
+  for (let i = 0; i < 1100; i++) {
+    seed = (seed * 16807) % 2147483647;
+    const x = seed % 128;
+    seed = (seed * 16807) % 2147483647;
+    const y = seed % 128;
+    ctx.fillStyle = i % 3 ? 'rgba(185,184,165,.045)' : 'rgba(0,0,0,.12)';
+    ctx.fillRect(x, y, 1, 1);
+  }
+  ctx.strokeStyle = 'rgba(235,210,92,.55)';
+  ctx.lineWidth = 1;
+  ctx.setLineDash([2, 5]);
+  ctx.beginPath();
+  ctx.moveTo(64, 0);
+  ctx.lineTo(64, 128);
+  ctx.stroke();
+  const map = new T.CanvasTexture(canvas);
+  map.colorSpace = T.SRGBColorSpace;
+  map.wrapS = map.wrapT = T.RepeatWrapping;
+  map.repeat.set(2, 1);
+  return new T.MeshStandardMaterial({map, color:0xe4e1d5, roughness:.96, metalness:0});
+}
+
+let importedSteeringBump;
+function steeringBumpMap() {
+  if (importedSteeringBump) return importedSteeringBump;
+  const size = 64;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const image = ctx.createImageData(size, size);
+  let seed = 421;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      seed = (seed * 16807) % 2147483647;
+      const grain = ((seed % 17) - 8) + Math.sin(x * .7 + y * .31) * 3;
+      const value = 128 + grain;
+      const offset = (y * size + x) * 4;
+      image.data[offset] = image.data[offset + 1] = image.data[offset + 2] = value;
+      image.data[offset + 3] = 255;
+    }
+  }
+  ctx.putImageData(image, 0, 0);
+  importedSteeringBump = new T.CanvasTexture(canvas);
+  importedSteeringBump.wrapS = importedSteeringBump.wrapT = T.RepeatWrapping;
+  importedSteeringBump.repeat.set(4, 4);
+  return importedSteeringBump;
+}
+
+function finishImportedSteering(steering) {
+  steering.traverse(node => {
+    if (!node.isMesh) return;
+    const finish = material => {
+      const clone = material.clone();
+      clone.roughness = Math.max(clone.roughness ?? .8, .88);
+      if (!clone.bumpMap) {
+        clone.bumpMap = steeringBumpMap();
+        clone.bumpScale = .00012;
+      }
+      return clone;
+    };
+    node.material = Array.isArray(node.material)
+      ? node.material.map(finish)
+      : finish(node.material);
+  });
+
+  const angle = Math.asin(T.MathUtils.clamp(-steering.userData.steeringAxis[1], -1, 1));
+  const axis = new T.Vector3(0, -Math.sin(angle), Math.cos(angle));
+  const vertices = [];
+  const wheelMeshes = [];
+  steering.traverse(node => { if (node.isMesh) wheelMeshes.push(node); });
+  steering.updateWorldMatrix(true, true);
+  const axisOrigin = steering.localToWorld(new T.Vector3());
+  const axisWorld = steering.localToWorld(axis.clone()).sub(axisOrigin).normalize();
+  const raycaster = new T.Raycaster();
+  raycaster.near = 0;
+  raycaster.far = .06;
+  const normalMatrix = new T.Matrix3();
+  const count = 44;
+  for (let i = 0; i < count; i++) {
+    const a = (i + .5) * Math.PI * 2 / count;
+    const radius = .142;
+    const centerline = new T.Vector3(radius * Math.cos(a), radius * Math.sin(a) * Math.cos(angle),
+      radius * Math.sin(a) * Math.sin(angle));
+    const tangent = new T.Vector3(-radius * Math.sin(a), radius * Math.cos(a) * Math.cos(angle),
+      radius * Math.cos(a) * Math.sin(angle)).normalize();
+    const along = tangent.multiplyScalar(.00022);
+    const centerWorld = steering.localToWorld(centerline.clone());
+    const tangentWorld = steering.localToWorld(tangent.clone())
+      .sub(steering.localToWorld(new T.Vector3())).normalize();
+    for (const face of [-1, 1]) {
+      const origin = centerWorld.clone().addScaledVector(axisWorld, face * .045);
+      const direction = axisWorld.clone().multiplyScalar(-face);
+      raycaster.set(origin, direction);
+      const hit = raycaster.intersectObjects(wheelMeshes, false)[0];
+      if (!hit?.face) continue;
+
+      normalMatrix.getNormalMatrix(hit.object.matrixWorld);
+      const normal = hit.face.normal.clone().applyMatrix3(normalMatrix).normalize();
+      if (normal.dot(axisWorld) * face < 0) normal.negate();
+      const bitangent = normal.clone().cross(tangentWorld).normalize();
+      if (bitangent.lengthSq() < .5) continue;
+      const center = hit.point.clone().addScaledVector(normal, .00002);
+      const across = bitangent.multiplyScalar(.00032);
+      const alongWorld = tangentWorld.clone().multiplyScalar(.00022);
+      const worldPoints = [
+        center.clone().sub(across).sub(alongWorld),
+        center.clone().add(across).sub(alongWorld),
+        center.clone().add(across).add(alongWorld),
+        center.clone().sub(across).add(alongWorld),
+      ].map(point => steering.worldToLocal(point));
+      const [p0, p1, p2, p3] = worldPoints;
+      vertices.push(...p0.toArray(), ...p1.toArray(), ...p2.toArray(),
+        ...p0.toArray(), ...p2.toArray(), ...p3.toArray());
+    }
+  }
+  if (!vertices.length) return;
+  const geometry = new T.BufferGeometry();
+  geometry.setAttribute('position', new T.Float32BufferAttribute(vertices, 3));
+  geometry.computeVertexNormals();
+  const thread = new T.Mesh(geometry, new T.MeshStandardMaterial({
+    color:0x8d7050, roughness:.9, metalness:0, side:T.DoubleSide,
+  }));
+  thread.name = 'ImportedSteeringStitches';
+  steering.add(thread);
+}
+
 function mountOriginalSteering(group, materials) {
   const { dark, steel, shell } = materials;
+  const suede = steeringSuede();
   const steeringMount = new T.Group();
   steeringMount.position.set(0, .491, .244);
   steeringMount.rotation.x = -.62;
   const steering = new T.Group();
-  modelPart(steering, new T.TorusGeometry(.115, .015, 8, 28), dark, 0, 0, 0);
+  modelPart(steering, new T.TorusGeometry(.115, .015, 8, 28), suede, 0, 0, 0);
   rounded(steering, steel, [.164, .014, .015], [0, 0, .002], .006);
   rounded(steering, steel, [.015, .078, .012], [0, -.047, .002], .005);
   rounded(steering, shell, [.047, .038, .023], [0, 0, .01], .01);
@@ -307,6 +441,7 @@ export function buildKart(scene, authoredBody = null) {
   const modelSteering = authoredBody?.getObjectByName('KartSteering') ??
     authoredBody?.getObjectByName('ImportedSteering');
   const steering = modelSteering ?? mountOriginalSteering(group, { dark, steel, shell });
+  if (modelSteering) finishImportedSteering(modelSteering);
   const steeringAxis = modelSteering ? new T.Vector3().fromArray(steering.userData.steeringAxis).normalize()
     : new T.Vector3(0, 0, 1);
   const armMeshes = [];
@@ -366,10 +501,10 @@ export function buildKart(scene, authoredBody = null) {
 
 function buildProceduralBody(body, {shell, dark, steel, rim}) {
   const teal = new T.MeshPhysicalMaterial({ color: 0x087c84, roughness: .36, clearcoat: .42, clearcoatRoughness: .32 });
-  const gold = new T.MeshPhysicalMaterial({ color: 0xffb637, roughness: .43, clearcoat: .35, clearcoatRoughness: .34 });
+  const gold = new T.MeshPhysicalMaterial({ color: 0xffd433, roughness: .43, clearcoat: .35, clearcoatRoughness: .34 });
   const chassis = surface(0x217379, .48, .36);
-  const suit = surface(0xffc532, .85);
-  const panel = surface(0xe7a621, .87);
+  const suit = surface(0xffd92e, .85);
+  const panel = surface(0xf2ce2b, .87);
   const liner = surface(0xdacbb0, .81);
   const visor = new T.MeshPhysicalMaterial({ color: 0x293b49, roughness: .17, metalness: .38, clearcoat: .42 });
 
