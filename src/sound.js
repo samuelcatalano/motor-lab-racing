@@ -69,9 +69,11 @@ export function makeSound(options = {}) {
   if (!Object.hasOwn(options, 'storage')) {
     try { storage = globalThis.localStorage; } catch { storage = null; }
   }
-  let ctx, engine, engineLevel, filter, tires, rainLevel, rainTone, masterBus, musicBus, sfxBus, ambientBus, garageBus, garageTone, garageLevel, garageRainLevel;
+  let ctx, tires, rainLevel, rainTone, masterBus, musicBus, sfxBus, ambientBus, garageBus, garageTone, garageLevel, garageRainLevel;
   let menuEngineGain, menuEngineSource = null, menuEngineBuffer = null, menuEngineLoad = null;
   let menuEngineLoopStart = 0, menuEngineLoopEnd = 0;
+  let raceAudioSource = null, raceAudioBuffer = null, raceAudioLoad = null, raceAudioGain = null;
+  let raceAudioLoopStart = 0, raceAudioLoopEnd = 0;
   let settings = normalizeSettings();
   let mode = 'menu';
   let wet = false;
@@ -97,6 +99,10 @@ export function makeSound(options = {}) {
       if (menuEngineBuffer) startMenuEngine();
       else void loadMenuEngine();
     } else stopMenuEngine();
+    if (mode === 'drive' && !settings.muted && settings.sfx > 0) {
+      if (raceAudioBuffer) startRaceEngine();
+      else void loadRaceAudio();
+    } else stopRaceAudio();
   }
   function startMenuEngine() {
     if (!ctx || !menuEngineBuffer || menuEngineSource || mode !== 'menu' || settings.muted || !settings.music) return;
@@ -155,6 +161,72 @@ export function makeSound(options = {}) {
       });
     return menuEngineLoad;
   }
+  function startRaceEngine() {
+    if (!ctx || !raceAudioBuffer || raceAudioSource || mode !== 'drive' || settings.muted || !settings.sfx) return;
+    const gain = ctx.createGain();
+    const now = ctx.currentTime;
+    gain.gain.setValueAtTime(0, now);
+    raceAudioGain = gain;
+    raceAudioSource = ctx.createBufferSource();
+    raceAudioSource.buffer = raceAudioBuffer;
+    raceAudioSource.loop = true;
+    raceAudioSource.loopStart = raceAudioLoopStart;
+    raceAudioSource.loopEnd = raceAudioLoopEnd;
+    raceAudioSource.playbackRate.setValueAtTime(.76, now);
+    raceAudioSource.connect(gain).connect(sfxBus);
+    raceAudioSource.start(now, raceAudioLoopStart);
+    ramp(gain.gain, .13, now, .28);
+  }
+  function stopRaceAudio() {
+    if (!raceAudioSource) return;
+    const source = raceAudioSource;
+    const gain = raceAudioGain;
+    raceAudioSource = null;
+    raceAudioGain = null;
+    if (ctx && gain) ramp(gain.gain, 0, ctx.currentTime, .22);
+    try { source.stop(ctx ? ctx.currentTime + .24 : undefined); } catch { /* The source may already have ended. */ }
+    source.addEventListener('ended', () => {
+      source.disconnect();
+      gain?.disconnect();
+    }, {once:true});
+  }
+  function loadRaceAudio() {
+    if (!ctx || raceAudioBuffer) return Promise.resolve();
+    if (raceAudioLoad) return raceAudioLoad;
+    const audioContext = ctx;
+    raceAudioLoad = fetch('/audio/kart-racing.mp3')
+      .then(response => {
+        if (!response.ok) throw new Error(`Kart racing audio request failed: ${response.status}`);
+        return response.arrayBuffer();
+      })
+      .then(bytes => audioContext.decodeAudioData(bytes))
+      .then(buffer => {
+        const rate = buffer.sampleRate;
+        const head = Math.round(.24 * rate);
+        const fade = Math.round(.24 * rate);
+        const end = Math.round(4.5 * rate);
+        const fadeStart = end - fade;
+        if (fadeStart <= head + fade || end >= buffer.length) throw new Error('O trecho está curto demais para formar o loop do motor');
+        for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
+          const samples = buffer.getChannelData(channel);
+          for (let i = 0; i < fade; i++) {
+            const blend = (i + 1) / fade;
+            const tailWeight = Math.cos(blend * Math.PI / 2);
+            const headWeight = Math.sin(blend * Math.PI / 2);
+            samples[fadeStart + i] = samples[fadeStart + i] * tailWeight + samples[head + i] * headWeight;
+          }
+        }
+        raceAudioLoopStart = (head + fade) / rate;
+        raceAudioLoopEnd = end / rate;
+        raceAudioBuffer = buffer;
+        if (ctx === audioContext && mode === 'drive' && !settings.muted && settings.sfx > 0) startRaceEngine();
+      })
+      .catch(error => {
+        raceAudioLoad = null;
+        console.warn('Não foi possível carregar o áudio de corrida do kart', error);
+      });
+    return raceAudioLoad;
+  }
   function persist() {
     try { storage?.setItem(SETTING_KEY, JSON.stringify(settings)); } catch { /* Audio preferences are optional. */ }
   }
@@ -176,19 +248,8 @@ export function makeSound(options = {}) {
     ambientBus.gain.value = 0;
     garageBus.gain.value = 0;
 
-    engine = ctx.createOscillator();
-    filter = ctx.createBiquadFilter();
-    engineLevel = ctx.createGain();
     menuEngineGain = ctx.createGain();
-    engine.type = 'sawtooth';
-    engine.frequency.value = 43;
-    filter.type = 'lowpass';
-    filter.frequency.value = 130;
-    engineLevel.gain.value = 0;
     menuEngineGain.gain.value = 0;
-    engine.connect(filter);
-    filter.connect(engineLevel).connect(sfxBus);
-    engine.start();
 
     const noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const samples = noise.getChannelData(0);
@@ -289,9 +350,14 @@ export function makeSound(options = {}) {
     update(active, speed, throttle, squeal = 0, steer = 0, wetness = 0) {
       if (!rainLevel) return;
       const time = ctx.currentTime;
-      engine.frequency.setTargetAtTime(43 + speed * 5.9 + throttle * 17, time, .075);
-      filter.frequency.setTargetAtTime(130 + speed * 16 + throttle * 230, time, .09);
-      engineLevel.gain.setTargetAtTime(active && !settings.muted ? .029 + throttle * .036 : 0, time, .075);
+      if (!active || settings.muted || !settings.sfx) stopRaceAudio();
+      else if (raceAudioBuffer && !raceAudioSource) startRaceEngine();
+      if (raceAudioSource && raceAudioGain) {
+        const speedMix = Math.max(0, Math.min(1, speed / 20));
+        const throttleMix = Math.max(0, Math.min(1, throttle));
+        raceAudioSource.playbackRate.setTargetAtTime(.76 + speedMix * .42 + throttleMix * .16, time, .12);
+        raceAudioGain.gain.setTargetAtTime(.13 + speedMix * .07 + throttleMix * .04, time, .14);
+      }
       const stress = !settings.muted && active ? squeal : 0;
       for (const updateTire of tires) updateTire(stress, speed, steer, time);
       rainTone.frequency.setTargetAtTime(870 + speed * 60, time, .19);
