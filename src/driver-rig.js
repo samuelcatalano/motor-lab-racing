@@ -120,7 +120,7 @@ function mountLeg(body, root, side) {
   };
 }
 
-export function mountDriverRig(body, root, wheel) {
+export function mountDriverRig(body, root, wheel, {preserveAuthoredElbows = false} = {}) {
   const spine = body?.getObjectByName('RigSpine');
   const head = body?.getObjectByName('RigHead');
   if (!spine || !head) return null;
@@ -147,7 +147,8 @@ export function mountDriverRig(body, root, wheel) {
     const gripOrientation = relativeQuaternion(hand, wheel);
     const fingerBones = racerRig ? racerFingerBones(hand) : null;
     const fingers = detailedRacer ? fingerBones : null;
-    const fingerDirection = fingerBones?.get('HandMiddle1')?.position.clone().normalize() ?? null;
+    const fingerDirection = preserveAuthoredElbows ? null :
+      fingerBones?.get('HandMiddle1')?.position.clone().normalize() ?? null;
     let rimNormal;
     if (detailedRacer) {
       // Opposed palms sit at nine and three, with the thumbs on the inner rim.
