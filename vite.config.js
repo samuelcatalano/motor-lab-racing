@@ -70,7 +70,7 @@ export default defineConfig({
       this.emitFile({
         type: 'asset',
         fileName: 'assets/kart/mixamo-kart.glb',
-        source: readFileSync(fileURLToPath(new URL('./.local-assets/mixamo-kart.glb', import.meta.url))),
+        source: readFileSync(fileURLToPath(new URL('./.local-assets/mixamo-kart-race.glb', import.meta.url))),
       });
     },
   }],
