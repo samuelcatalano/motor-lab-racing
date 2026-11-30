@@ -64,89 +64,14 @@ function tireVoice(ctx, noise, bus, side) {
   };
 }
 
-function menuMusic(ctx, bus) {
-  const bpm = 132;
-  const eighth = 60 / bpm / 2;
-  const chords = [
-    [55, 65.41, 82.41], [49, 58.27, 73.42], [43.65, 55, 65.41], [49, 58.27, 73.42],
-  ];
-  const bass = [55, 0, 55, 82.41, 0, 55, 49, 0, 49, 73.42, 0, 49, 43.65, 0, 55, 65.41,
-    49, 0, 49, 73.42, 0, 49, 58.27, 0, 43.65, 0, 43.65, 65.41, 0, 55, 49, 0];
-  const bars = [0, 1, 2, 1];
-  let nextStep = 0;
-  let nextTime = 0;
-  let timer = null;
-  let running = false;
-  const tone = (frequency, start, length, type, peak, filterHz, detune = 0) => {
-    const osc = ctx.createOscillator();
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.value = filterHz;
-    osc.type = type;
-    osc.frequency.value = frequency;
-    osc.detune.value = detune;
-    const level = ctx.createGain();
-    level.gain.setValueAtTime(.0001, start);
-    level.gain.exponentialRampToValueAtTime(peak, start + .025);
-    level.gain.setTargetAtTime(.0001, start + length * .38, length * .24);
-    osc.connect(filter).connect(level).connect(bus);
-    osc.start(start);
-    osc.stop(start + length);
-  };
-  const metallic = (start, peak = .014) => {
-    const osc = ctx.createOscillator();
-    const filter = ctx.createBiquadFilter();
-    const level = ctx.createGain();
-    filter.type = 'highpass';
-    filter.frequency.value = 2450;
-    osc.type = 'triangle';
-    osc.frequency.value = 1320;
-    osc.detune.value = 9;
-    level.gain.setValueAtTime(0, start);
-    level.gain.linearRampToValueAtTime(peak, start + .004);
-    level.gain.exponentialRampToValueAtTime(.0001, start + .095);
-    osc.connect(filter).connect(level).connect(bus);
-    osc.start(start);
-    osc.stop(start + .115);
-  };
-  const tick = () => {
-    if (!running) return;
-    const now = ctx.currentTime;
-    if (now - nextTime > .05) {
-      const skipped = Math.ceil((now - nextTime) / eighth);
-      nextStep += skipped;
-      nextTime = Math.max(now, nextTime + skipped * eighth);
-    }
-    const horizon = now + .14;
-    while (nextTime < horizon) {
-      const index = nextStep % 32;
-      const start = nextTime;
-      const bar = Math.floor(index / 8);
-      if (index % 8 === 0) {
-        for (const [i, hz] of chords[bars[bar]].entries()) tone(hz, start, eighth * 7.7, 'sawtooth', .026, 560, i % 2 ? -4 : 4);
-      }
-      const bassNote = bass[index];
-      if (bassNote) tone(bassNote, start, eighth * .82, 'triangle', .072, 185);
-      if (index % 8 === 0 || index % 8 === 4) tone(index % 8 ? 58 : 46, start, .18, 'sine', .045, 100);
-      if (index % 8 === 2 || index % 8 === 6) metallic(start, index % 8 ? .008 : .013);
-      if (index % 4 === 3) metallic(start, .006);
-      nextStep++;
-      nextTime += eighth;
-    }
-    timer = setTimeout(tick, 45);
-  };
-  return {
-    start() { if (running) return; running = true; nextStep = 0; nextTime = ctx.currentTime; tick(); },
-    stop() { running = false; clearTimeout(timer); },
-  };
-}
-
 export function makeSound(options = {}) {
   let storage = options.storage;
   if (!Object.hasOwn(options, 'storage')) {
     try { storage = globalThis.localStorage; } catch { storage = null; }
   }
-  let ctx, engine, engineLevel, filter, tires, rainLevel, rainTone, masterBus, musicBus, sfxBus, ambientBus, garageBus, garageTone, garageLevel, garageRainLevel, music;
+  let ctx, engine, engineLevel, filter, tires, rainLevel, rainTone, masterBus, musicBus, sfxBus, ambientBus, garageBus, garageTone, garageLevel, garageRainLevel;
+  let menuEngineGain, menuEngineSource = null, menuEngineBuffer = null, menuEngineLoad = null;
+  let menuEngineLoopStart = 0, menuEngineLoopEnd = 0;
   let settings = normalizeSettings();
   let mode = 'menu';
   let wet = false;
@@ -168,6 +93,67 @@ export function makeSound(options = {}) {
     ramp(sfxBus.gain, settings.sfx * .72, now);
     ramp(ambientBus.gain, settings.ambient * (mode === 'menu' ? .7 : .55), now);
     ramp(garageBus.gain, mode === 'menu' ? .72 : 0, now);
+    if (mode === 'menu' && !settings.muted && settings.music > 0) {
+      if (menuEngineBuffer) startMenuEngine();
+      else void loadMenuEngine();
+    } else stopMenuEngine();
+  }
+  function startMenuEngine() {
+    if (!ctx || !menuEngineBuffer || menuEngineSource || mode !== 'menu' || settings.muted || !settings.music) return;
+    menuEngineGain.gain.setValueAtTime(0, ctx.currentTime);
+    menuEngineSource = ctx.createBufferSource();
+    menuEngineSource.buffer = menuEngineBuffer;
+    menuEngineSource.loop = true;
+    menuEngineSource.loopStart = menuEngineLoopStart;
+    menuEngineSource.loopEnd = menuEngineLoopEnd;
+    menuEngineSource.connect(menuEngineGain).connect(musicBus);
+    menuEngineSource.start(0, menuEngineLoopStart);
+    ramp(menuEngineGain.gain, .8, ctx.currentTime, .24);
+  }
+  function stopMenuEngine() {
+    if (!menuEngineSource) return;
+    const source = menuEngineSource;
+    menuEngineSource = null;
+    if (ctx) ramp(menuEngineGain.gain, 0, ctx.currentTime, .16);
+    try { source.stop(ctx ? ctx.currentTime + .18 : undefined); } catch { /* The source may already have ended. */ }
+    source.addEventListener('ended', () => source.disconnect(), {once:true});
+  }
+  function loadMenuEngine() {
+    if (!ctx || menuEngineBuffer) return Promise.resolve();
+    if (menuEngineLoad) return menuEngineLoad;
+    const audioContext = ctx;
+    menuEngineLoad = fetch('/audio/kart-idle.mp3')
+      .then(response => {
+        if (!response.ok) throw new Error(`Kart idle audio request failed: ${response.status}`);
+        return response.arrayBuffer();
+      })
+      .then(bytes => audioContext.decodeAudioData(bytes))
+      .then(buffer => {
+        const rate = buffer.sampleRate;
+        const head = Math.round(.24 * rate);
+        const fade = Math.round(.20 * rate);
+        const end = buffer.length - Math.round(.08 * rate);
+        const fadeStart = end - fade;
+        if (fadeStart <= head + fade) throw new Error('O trecho de áudio é curto demais para formar o loop');
+        for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
+          const samples = buffer.getChannelData(channel);
+          for (let i = 0; i < fade; i++) {
+            const blend = (i + 1) / fade;
+            const tailWeight = Math.cos(blend * Math.PI / 2);
+            const headWeight = Math.sin(blend * Math.PI / 2);
+            samples[fadeStart + i] = samples[fadeStart + i] * tailWeight + samples[head + i] * headWeight;
+          }
+        }
+        menuEngineLoopStart = (head + fade) / rate;
+        menuEngineLoopEnd = end / rate;
+        menuEngineBuffer = buffer;
+        if (ctx === audioContext) startMenuEngine();
+      })
+      .catch(error => {
+        menuEngineLoad = null;
+        console.warn('Não foi possível carregar o áudio de marcha lenta do kart', error);
+      });
+    return menuEngineLoad;
   }
   function persist() {
     try { storage?.setItem(SETTING_KEY, JSON.stringify(settings)); } catch { /* Audio preferences are optional. */ }
@@ -193,10 +179,15 @@ export function makeSound(options = {}) {
     engine = ctx.createOscillator();
     filter = ctx.createBiquadFilter();
     engineLevel = ctx.createGain();
+    menuEngineGain = ctx.createGain();
     engine.type = 'sawtooth';
+    engine.frequency.value = 43;
     filter.type = 'lowpass';
+    filter.frequency.value = 130;
     engineLevel.gain.value = 0;
-    engine.connect(filter).connect(engineLevel).connect(sfxBus);
+    menuEngineGain.gain.value = 0;
+    engine.connect(filter);
+    filter.connect(engineLevel).connect(sfxBus);
     engine.start();
 
     const noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
@@ -225,7 +216,7 @@ export function makeSound(options = {}) {
     garageTone.type = 'sine';
     garageTone.frequency.value = 48;
     const humLevel = ctx.createGain();
-    humLevel.gain.value = .012;
+    humLevel.gain.value = .002;
     garageNoise.connect(garageFilter).connect(garageLevel).connect(garageBus);
     garageTone.connect(humLevel).connect(garageBus);
     garageNoise.start();
@@ -242,14 +233,11 @@ export function makeSound(options = {}) {
     garageRain.connect(garageRainFilter).connect(garageRainLevel).connect(garageBus);
     garageRain.start();
 
-    music = menuMusic(ctx, musicBus);
     applySettings();
   }
   function setMode(nextMode) {
     if (!['menu', 'drive', 'pause'].includes(nextMode)) return;
     mode = nextMode;
-    if (mode === 'menu') music?.start();
-    else music?.stop();
     applySettings();
   }
   const visibility = () => {
@@ -267,7 +255,6 @@ export function makeSound(options = {}) {
         if (!ctx) createAudio();
         if (!ctx) return;
         await ctx.resume();
-        if (mode === 'menu') music?.start();
         applySettings();
       } catch { /* Driving works without audio. */ }
     },
