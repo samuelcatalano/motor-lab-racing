@@ -39,7 +39,7 @@ function racerFingerBones(hand) {
 
 function wrapRacerFingers(bones, wheel, normal) {
   const rimRadius = .14175;
-  const up = new Vector3(1, 0, 0).cross(normal);
+  const up = new Vector3(0, 1, 0).addScaledVector(normal, -normal.y).normalize();
   const local = new Vector3(), turn = new Quaternion();
   const worldTarget = target => wheel.localToWorld(target);
   const wheelPosition = bone => wheel.worldToLocal(bone.getWorldPosition(new Vector3()));
@@ -124,8 +124,9 @@ export function mountDriverRig(body, root, wheel) {
   const spine = body?.getObjectByName('RigSpine');
   const head = body?.getObjectByName('RigHead');
   if (!spine || !head) return null;
-  const authoredGrip = body.userData.garageGripAuthored === true ||
-    body.getObjectByName('LippiRig')?.userData.garageGripAuthored === true;
+  const rigData = body.getObjectByName('LippiRig')?.userData;
+  const authoredGrip = rigData?.cockpitGripAuthored === true ||
+    rigData?.garageGripAuthored === true || body.userData.garageGripAuthored === true;
   const detailedRacer = !authoredGrip && Boolean(body.getObjectByName('Racer_|_glove_cuff_L'));
 
   root.updateWorldMatrix(true, true);
@@ -161,7 +162,7 @@ export function mountDriverRig(body, root, wheel) {
         const roll = new Quaternion().setFromAxisAngle(knuckleOffset.normalize(), side === 'L' ? .48 : -.48);
         gripOrientation.premultiply(roll);
       }
-      rimNormal = axis.negate();
+      rimNormal = axis;
       const outward = grip.clone().addScaledVector(rimNormal, -grip.dot(rimNormal)).normalize();
       grip.addScaledVector(outward, -.004);
       // Protract the shoulders so the outside arm can reach the raised grip at full lock.
