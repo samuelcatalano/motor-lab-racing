@@ -653,7 +653,7 @@ export async function createWorld(canvas, track, {
     // Pull back as the viewport narrows so the rear wheels stay in frame.
     const narrow = 1 - T.MathUtils.smoothstep(camera.aspect, .58, 1.28);
     const firstPerson = mode === 2;
-    const fov = firstPerson ? cockpitFov + narrow * 9 : 56;
+    const fov = firstPerson ? cockpitFov + narrow * 8 + Math.min(Math.abs(kart.speed) / 20, 1) * 2 : 56;
     if (camera.fov !== fov) {
       camera.fov = fov;
       camera.near = firstPerson ? .028 : .07;
@@ -662,7 +662,7 @@ export async function createWorld(canvas, track, {
     cockpit.show(firstPerson, kart.speed, lapTime);
     if (firstPerson) {
       camera.layers.disable(helmetLayer);
-      cockpit.frame(eye, target, narrow);
+      cockpit.frame(eye, target, narrow, kart, dt);
       camera.position.copy(eye);
       look.copy(target);
     } else {

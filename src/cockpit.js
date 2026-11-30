@@ -2,7 +2,7 @@ import * as T from 'three/webgpu';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 export const helmetLayer = 1;
-export const cockpitFov = 94;
+export const cockpitFov = 78;
 
 function instrument(steering) {
   const mount = new T.Group();
@@ -14,21 +14,26 @@ function instrument(steering) {
   mount.position.copy(up).multiplyScalar(.029).addScaledVector(normal, .031).applyQuaternion(neutral);
   steering.add(mount);
 
-  const molded = new T.MeshStandardMaterial({color:0x24272a, roughness:.58});
-  const bezel = new T.MeshStandardMaterial({color:0x111516, roughness:.46});
-  const fastener = new T.MeshStandardMaterial({color:0x69706e, roughness:.35, metalness:.52});
-  mount.add(new T.Mesh(new RoundedBoxGeometry(.172, .093, .028, 3, .011), molded));
-  const surround = new T.Mesh(new RoundedBoxGeometry(.146, .073, .010, 2, .005), bezel);
-  surround.position.z = .013;
+  const molded = new T.MeshStandardMaterial({color:0x202422, roughness:.72, metalness:.16});
+  const bezel = new T.MeshStandardMaterial({color:0x0c100e, roughness:.55, metalness:.12});
+  const fastener = new T.MeshStandardMaterial({color:0x727a76, roughness:.34, metalness:.58});
+  mount.add(new T.Mesh(new RoundedBoxGeometry(.162, .084, .024, 3, .01), molded));
+  const surround = new T.Mesh(new RoundedBoxGeometry(.138, .067, .009, 2, .004), bezel);
+  surround.position.z = .011;
   mount.add(surround);
-  const screw = new T.CylinderGeometry(.0025, .0025, .0014, 8).rotateX(Math.PI / 2);
-  for (const x of [-.076, .076]) {
-    for (const y of [-.024, .024]) {
-      const mesh = new T.Mesh(screw, fastener);
-      mesh.position.set(x, y, .0138);
-      mount.add(mesh);
+  const screw = new T.CylinderGeometry(.0022, .0022, .0014, 8).rotateX(Math.PI / 2);
+  const fasteners = new T.InstancedMesh(screw, fastener, 4);
+  const fastenerPose = new T.Object3D();
+  let index = 0;
+  for (const x of [-.071, .071]) {
+    for (const y of [-.021, .021]) {
+      fastenerPose.position.set(x, y, .012);
+      fastenerPose.updateMatrix();
+      fasteners.setMatrixAt(index++, fastenerPose.matrix);
     }
   }
+  fasteners.instanceMatrix.needsUpdate = true;
+  mount.add(fasteners);
 
   const canvas = document.createElement('canvas');
   canvas.width = 512;
@@ -36,9 +41,11 @@ function instrument(steering) {
   const ctx = canvas.getContext('2d');
   const map = new T.CanvasTexture(canvas);
   map.colorSpace = T.SRGBColorSpace;
-  const lcd = new T.Mesh(new T.PlaneGeometry(.137, .061),
-    new T.MeshBasicMaterial({map, toneMapped:false}));
-  lcd.position.z = .0183;
+  const lcd = new T.Mesh(new T.PlaneGeometry(.128, .056), new T.MeshStandardMaterial({
+    map, emissiveMap:map, emissive:0x29291f, emissiveIntensity:.18,
+    roughness:.68, metalness:.04,
+  }));
+  lcd.position.z = .0162;
   mount.add(lcd);
 
   let previousSpeed, previousLap;
@@ -48,23 +55,25 @@ function instrument(steering) {
       if (speed === previousSpeed && lap === previousLap) return;
       previousSpeed = speed;
       previousLap = lap;
-      ctx.fillStyle = '#99b5a0';
+      ctx.fillStyle = '#111713';
       ctx.fillRect(0, 0, 512, 226);
-      ctx.strokeStyle = '#6e8b76';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(6, 6, 500, 214);
+      ctx.strokeStyle = '#a78034';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(7, 7, 498, 212);
       ctx.beginPath();
-      ctx.moveTo(221, 28);
-      ctx.lineTo(221, 198);
+      ctx.moveTo(233, 26);
+      ctx.lineTo(233, 200);
       ctx.stroke();
-      ctx.fillStyle = '#182b23';
-      ctx.font = 'bold 27px monospace';
-      ctx.fillText('km/h', 26, 58);
-      ctx.fillText('VOLTA', 247, 58);
-      ctx.font = 'bold 111px monospace';
-      ctx.fillText(String(speed).padStart(2, '0'), 20, 162);
-      ctx.font = 'bold 47px monospace';
-      ctx.fillText(lap, 247, 143, 240);
+      ctx.fillStyle = '#bfc7bc';
+      ctx.font = 'bold 26px monospace';
+      ctx.fillText('km/h', 23, 48);
+      ctx.fillText('VOLTA', 260, 48);
+      ctx.fillStyle = '#f0ede2';
+      ctx.font = 'bold 112px monospace';
+      ctx.fillText(String(speed).padStart(2, '0').slice(-3), 17, 164, 205);
+      ctx.fillStyle = '#e2b553';
+      ctx.font = 'bold 44px monospace';
+      ctx.fillText(lap, 258, 142, 225);
       map.needsUpdate = true;
     },
   };
@@ -108,6 +117,13 @@ function hideCollarInCockpit(group) {
 export function makeCockpit({group, steering}) {
   hideCollarInCockpit(group);
   const helmet = group.getObjectByName('DriverHelmet');
+  const head = group.getObjectByName('RigHead');
+  const headPoint = new T.Vector3();
+  let motionTime = 0;
+  let previousSpeed = 0;
+  let previousAngle = null;
+  let longitudinalLoad = 0;
+  let lateralLoad = 0;
   helmet?.traverse(node => node.layers.set(helmetLayer));
   group.traverse(node => {
     const name = node.material?.name;
@@ -123,9 +139,45 @@ export function makeCockpit({group, steering}) {
       panel.mount.visible = active;
       if (active) panel.draw(Math.round(speed * 3.6), lap);
     },
-    frame(eye, target, narrow) {
-      eye.set(center.x, center.y + .300, center.z - .340 - .11 * narrow);
-      target.set(eye.x, eye.y - .26, eye.z + 1);
+    frame(eye, target, narrow, kart, dt) {
+      const frameDelta = Math.min(.05, Math.max(0, dt || 0));
+      motionTime += frameDelta;
+      if (head) {
+        head.getWorldPosition(headPoint);
+        group.worldToLocal(headPoint);
+        eye.copy(headPoint);
+        eye.y += .12;
+        eye.z -= .08 * narrow;
+      } else {
+        eye.set(center.x, center.y + .39, center.z - .30 - .08 * narrow);
+      }
+
+      const speedValue = Math.abs(kart?.speed ?? 0);
+      const speed = T.MathUtils.clamp(speedValue / 20, 0, 1);
+      const steer = T.MathUtils.clamp(kart?.steer ?? 0, -1, 1);
+      const throttle = T.MathUtils.clamp(kart?.throttle ?? 0, 0, 1);
+      const brake = T.MathUtils.clamp(kart?.brake ?? 0, 0, 1);
+      if (frameDelta > .001 && kart) {
+        const angle = kart.angle ?? previousAngle ?? 0;
+        const angleDelta = previousAngle === null ? 0
+          : Math.atan2(Math.sin(angle - previousAngle), Math.cos(angle - previousAngle));
+        const acceleration = (speedValue - previousSpeed) / frameDelta;
+        const lateralAcceleration = angleDelta / frameDelta * speedValue;
+        const response = 1 - Math.exp(-9 * frameDelta);
+        longitudinalLoad += (T.MathUtils.clamp(acceleration / 9.81, -1, 1) - longitudinalLoad) * response;
+        lateralLoad += (T.MathUtils.clamp(lateralAcceleration / 9.81, -1, 1) - lateralLoad) * response;
+        previousSpeed = speedValue;
+        previousAngle = angle;
+      }
+
+      const vibration = .0005 + speed * .0012 + throttle * .0003;
+      const roadFrequency = 19 + speed * 1.4;
+      eye.x += Math.sin(motionTime * 31) * vibration * .4 + steer * speed * .0025
+        + lateralLoad * .004;
+      eye.y += Math.sin(motionTime * 47) * vibration + longitudinalLoad * .003
+        + Math.sin(motionTime * roadFrequency) * (.00012 + speed * .000012);
+      target.set(eye.x + steer * speed * .012,
+        eye.y - .56 + longitudinalLoad * .004 + throttle * .006 - brake * .010, eye.z + 1.35);
       group.localToWorld(eye);
       group.localToWorld(target);
     },
