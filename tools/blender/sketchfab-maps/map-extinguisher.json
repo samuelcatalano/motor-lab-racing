@@ -1,0 +1,8 @@
+{
+  "*": {
+    "base": "extincteur_albedo.jpg",
+    "rough": "extincteur_roughness.jpg",
+    "metal": "extincteur_metallic.jpg",
+    "normal": "extincteur_normal.png"
+  }
+}

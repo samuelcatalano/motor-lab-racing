@@ -1,0 +1,2 @@
+{"Metal": {"base": "Metal_Base_color.png", "rough": "Metal_Roughness.png", "metal": "Metal_Metallic.png", "normal": "Metal_Normal.png"},
+ "Plastic": {"base": "Plastic_Base_color.png", "rough": "Plastic_Roughness.png", "metal": "Plastic_Metallic.png", "normal": "Plastic_Normal.png"}}

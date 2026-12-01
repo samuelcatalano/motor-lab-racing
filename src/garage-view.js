@@ -1,5 +1,4 @@
 import * as T from 'three/webgpu';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { dot, float, mix, reflector, smoothstep, texture, uniform, uv, vec2, vec3 } from 'three/tsl';
 import { buildKart } from './kart-view.js';
@@ -131,26 +130,15 @@ function buildWorkshop(scene, renderer) {
   const steel = standard(0x70808b, .67, .48);
   const fastener = standard(0xa0a9ac, .42, .65);
   const enamel = standard(0x244367, .69, .14);
-  const cabinet = standard(0x365879, .68, .23);
   const ceiling = standard(0x4a5363, .90);
   const plaster = standard(0xa5a094, .88);
   const yellow = standard(0xffd433, .69, .08);
-  const safetyRed = standard(0xb92f26, .44, .12);
   const tire = standard(0x222529, .88);
   const fixture = new T.MeshBasicMaterial({color:0xfff0d1, toneMapped:false});
-  const taskLight = new T.MeshBasicMaterial({color:0xdde9fb});
   const faces = new Map();
-  const shapes = new Map();
   function box(material, x, y, z, width, height, depth, angle = 0) {
     if (!faces.has(material)) faces.set(material, []);
     faces.get(material).push([x, y, z, width, height, depth, angle]);
-  }
-  function shape(material, geometry) {
-    if (!shapes.has(material)) shapes.set(material, new Map());
-    const batches = shapes.get(material);
-    const key = geometry.index ? 'indexed' : 'non-indexed';
-    if (!batches.has(key)) batches.set(key, []);
-    batches.get(key).push(geometry);
   }
   const anisotropy = Math.min(4, renderer.getMaxAnisotropy());
   const concrete = surfaceMaps([78, 84, 91], 17, 40, anisotropy);
@@ -200,196 +188,9 @@ function buildWorkshop(scene, renderer) {
   box(fixture, .48, 2.593, portalZ + .36, 3.83, .020, .019);
   for (let x = -6.1; x < -1.9; x += .62) box(steel, x, 1.72, portalZ + .14, .024, 3.4, .025);
 
-  // Garage equipment is located along the wall, with the kart's working lane kept clear.
-  box(dark, -3.76, .45, -3.21, 2.7, .78, .55);
-  box(steel, -3.76, .86, -3.2, 2.85, .08, .67);
-  for (let y = .2; y < .8; y += .14) {
-    for (const x of [-4.41, -3.09]) {
-      box(cabinet, x, y, -2.91, 1.29, .12, .05);
-      box(steel, x, y + .035, -2.865, .66, .025, .053);
-    }
-  }
-  const pegboardMap = paintTexture(384, 96, ctx => {
-    ctx.fillStyle = '#324052';
-    ctx.fillRect(0, 0, 384, 96);
-    for (let x = 8; x < 384; x += 10) for (let y = 7; y < 96; y += 10) {
-      ctx.fillStyle = '#465468';
-      ctx.fillRect(x - 2, y + 1, 4, 2);
-      ctx.fillStyle = '#172232';
-      ctx.beginPath();
-      ctx.arc(x, y, 1.8, 0, 2 * Math.PI);
-      ctx.fill();
-    }
-  });
-  const pegboard = new T.Mesh(
-    new T.PlaneGeometry(2.68, .70),
-    new T.MeshStandardMaterial({map:pegboardMap, roughness:.87}),
-  );
-  pegboard.position.set(-3.76, 1.27, -3.425);
-  scene.add(pegboard);
-  box(dark, -3.76, 1.63, -3.39, 2.73, .061, .183);
-  box(taskLight, -3.76, 1.592, -3.344, 2.37, .019, .049);
-  box(steel, -3.76, .91, -3.40, 2.73, .036, .07);
-  const socketHead = new T.RingGeometry(.022, .038, 12);
-  for (let i = 0; i < 6; i++) {
-    const x = -4.78 + i * .14, height = .19 + i * .019;
-    shape(fastener, socketHead.clone().translate(x, 1.445, -3.365));
-    box(fastener, x, 1.412 - height / 2, -3.378, .027, height, .025);
-    shape(fastener, socketHead.clone().scale(.8, .8, .8).translate(x, 1.42 - height, -3.36));
-  }
-  socketHead.dispose();
-  const screwdriverHandle = new T.CylinderGeometry(.022, .027, .101, 8);
-  for (const [i, x] of [-3.65, -3.52, -3.39, -3.26].entries()) {
-    shape(i % 2 ? enamel : yellow, screwdriverHandle.clone()
-      .translate(x, 1.325 + (i % 2) * .034, -3.366));
-    box(fastener, x, 1.226 + (i % 2) * .034, -3.369, .015, .108, .014);
-  }
-  screwdriverHandle.dispose();
-  shape(enamel, new T.CylinderGeometry(.13, .13, .075, 18)
-    .rotateX(Math.PI / 2).translate(-2.59, 1.19, -3.40));
-  shape(tire, new T.TorusGeometry(.096, .014, 7, 24).translate(-2.59, 1.19, -3.347));
-  const hosePath = new T.CatmullRomCurve3([
-    new T.Vector3(-2.59, 1.17, -3.34),
-    new T.Vector3(-2.55, .99, -3.24),
-    new T.Vector3(-2.48, .75, -3.10),
-    new T.Vector3(-2.45, .49, -2.98),
-    new T.Vector3(-2.34, .29, -2.85),
-  ]);
-  shape(tire, new T.TubeGeometry(hosePath, 20, .022, 7, false));
-  box(fastener, -2.34, .29, -2.85, .055, .04, .085);
-  box(fastener, -2.59, 1.19, -3.31, .025, .025, .09);
-  box(yellow, -2.86, .97, -3.24, .32, .15, .30);
   box(dark, -2.86, 1.054, -3.24, .33, .031, .31);
   box(steel, -2.86, 1.08, -3.24, .115, .04, .043);
 
-  // Open parts bins and a bench vise live on the work surface.
-  for (const [x, finish] of [[-4.82, enamel], [-4.48, yellow], [-4.14, enamel]]) {
-    box(finish, x, .916, -3.11, .30, .034, .29);
-    box(finish, x, .986, -3.24, .30, .16, .024);
-    for (const side of [-1, 1]) box(finish, x + side * .138, .986, -3.11, .024, .16, .29);
-    box(finish, x, .944, -2.975, .30, .075, .024);
-    box(plaster, x, .948, -2.961, .091, .026, .004);
-  }
-  box(steel, -3.43, .930, -3.10, .21, .060, .19);
-  box(enamel, -3.43, 1.005, -3.10, .145, .10, .19);
-  for (const z of [-3.172, -3.034]) box(fastener, -3.43, 1.064, z, .165, .03, .040);
-  shape(fastener, new T.CylinderGeometry(.011, .011, .229, 10)
-    .rotateZ(Math.PI / 2).translate(-3.39, 1.008, -2.986));
-
-  // A rolling cart with a deep tool tray stays off the marked kart lane.
-  const cartX = -4.43, cartZ = -2.08;
-  box(enamel, cartX, .167, cartZ, .76, .062, .46);
-  box(dark, cartX, .697, cartZ, .76, .047, .46);
-  box(yellow, cartX, .729, cartZ + .245, .76, .079, .030);
-  box(enamel, cartX, .739, cartZ - .245, .76, .112, .030);
-  for (const side of [-1, 1]) {
-    const x = cartX + side * .357;
-    box(enamel, x, .735, cartZ, .030, .102, .46);
-    for (const z of [cartZ - .203, cartZ + .203]) {
-      box(steel, x, .434, z, .037, .58, .037);
-      box(steel, x, .101, z, .036, .063, .074);
-      shape(tire, new T.CylinderGeometry(.055, .055, .039, 12)
-        .rotateZ(Math.PI / 2).translate(x, .055, z));
-    }
-  }
-  box(enamel, cartX, .529, cartZ + .159, .666, .205, .093);
-  for (const y of [.478, .580]) box(steel, cartX, y, cartZ + .209, .27, .021, .029);
-  box(steel, cartX, .856, cartZ - .242, .51, .026, .03);
-  for (const x of [cartX - .241, cartX + .241]) box(steel, x, .803, cartZ - .242, .026, .126, .03);
-  box(fastener, cartX - .17, .735, cartZ - .08, .20, .028, .087);
-  box(dark, cartX + .13, .747, cartZ + .08, .24, .048, .15);
-
-  // Kart service stand, folded low beside the end of the bench.
-  const standX = -2.52, standZ = -1.96;
-  for (const z of [standZ - .182, standZ + .182]) {
-    box(steel, standX, .057, z, .63, .040, .041);
-    box(yellow, standX, .242, z, .048, .464, .038, -.78);
-    box(yellow, standX, .242, z - .036, .048, .464, .038, .78);
-    box(tire, standX, .424, z - .018, .51, .050, .067);
-    box(fastener, standX, .243, z + .021, .056, .056, .017);
-    for (const x of [standX - .267, standX + .267]) box(tire, x, .022, z, .098, .044, .071);
-  }
-  box(steel, standX, .238, standZ, .046, .043, .43);
-
-  // Low-profile floor jack and chocks sit in the clear strip beside the workbench.
-  const jackX = -2.45, jackZ = -.92;
-  box(dark, jackX, .073, jackZ, .67, .085, .31);
-  box(steel, jackX - .29, .060, jackZ, .19, .035, .23);
-  box(yellow, jackX + .11, .125, jackZ, .29, .043, .23);
-  shape(fastener, new T.CylinderGeometry(.087, .087, .028, 16)
-    .translate(jackX - .12, .153, jackZ));
-  for (const x of [jackX - .20, jackX + .23]) {
-    for (const z of [jackZ - .19, jackZ + .19]) {
-      shape(tire, new T.CylinderGeometry(.060, .060, .035, 12)
-        .rotateX(Math.PI / 2).translate(x, .063, z));
-    }
-  }
-  box(steel, jackX + .30, .390, jackZ, .039, .68, .039, -.35);
-  box(tire, jackX + .43, .695, jackZ, .105, .050, .052, -.35);
-  const chockProfile = new T.Shape();
-  chockProfile.moveTo(-.11, 0);
-  chockProfile.lineTo(.11, 0);
-  chockProfile.lineTo(.11, .11);
-  chockProfile.closePath();
-  for (const x of [-3.05, -2.76]) {
-    shape(yellow, new T.ExtrudeGeometry(chockProfile, {depth:.17, bevelEnabled:false})
-      .translate(x, .008, -1.32));
-    box(tire, x, .012, -1.23, .24, .024, .19);
-  }
-
-  // Charger and sealed fuel cans stay forward of the cart, left of the kart.
-  const chargerX = -3.85, chargerZ = -.65;
-  box(tire, chargerX, .032, chargerZ, .51, .065, .33);
-  box(enamel, chargerX, .225, chargerZ, .43, .34, .27);
-  box(dark, chargerX, .293, chargerZ + .141, .36, .13, .017);
-  box(yellow, chargerX, .290, chargerZ + .152, .25, .039, .009);
-  for (const x of [chargerX - .14, chargerX + .14]) {
-    box(steel, x, .423, chargerZ, .030, .09, .035);
-  }
-  box(steel, chargerX, .471, chargerZ, .31, .024, .035);
-  const chargerLead = new T.CatmullRomCurve3([
-    new T.Vector3(chargerX + .16, .29, chargerZ + .15),
-    new T.Vector3(chargerX + .38, .17, chargerZ + .25),
-    new T.Vector3(chargerX + .25, .055, chargerZ + .37),
-  ]);
-  shape(tire, new T.TubeGeometry(chargerLead, 12, .012, 6, false));
-  box(fastener, chargerX + .25, .057, chargerZ + .38, .085, .024, .029);
-  for (const [x, z] of [[-2.95, -.31], [-2.62, -.31]]) {
-    box(yellow, x, .172, z, .29, .31, .23);
-    box(enamel, x, .342, z, .276, .045, .216);
-    box(yellow, x - .105, .405, z, .047, .09, .045);
-    box(yellow, x + .105, .405, z, .047, .09, .045);
-    box(yellow, x, .449, z, .25, .039, .045);
-    box(steel, x + .07, .385, z + .078, .074, .041, .055);
-    box(plaster, x, .205, z + .119, .16, .075, .006);
-  }
-
-  // Extinguisher bolted to the entrance jamb, clear of the floor.
-  const extinguisherX = -1.85, extinguisherZ = -3.175;
-  box(dark, extinguisherX, 1.151, extinguisherZ - .13, .163, .54, .025);
-  shape(safetyRed, new T.CylinderGeometry(.078, .082, .37, 18)
-    .translate(extinguisherX, 1.133, extinguisherZ));
-  shape(safetyRed, new T.CylinderGeometry(.040, .078, .052, 18)
-    .translate(extinguisherX, 1.343, extinguisherZ));
-  shape(steel, new T.CylinderGeometry(.022, .028, .048, 12)
-    .translate(extinguisherX, 1.390, extinguisherZ));
-  box(dark, extinguisherX + .021, 1.434, extinguisherZ, .114, .019, .034);
-  box(plaster, extinguisherX, 1.158, extinguisherZ + .076, .085, .083, .010);
-  box(dark, extinguisherX, 1.173, extinguisherZ + .082, .054, .011, .006);
-  const extinguisherHose = new T.CatmullRomCurve3([
-    new T.Vector3(extinguisherX + .017, 1.397, extinguisherZ + .028),
-    new T.Vector3(extinguisherX + .11, 1.345, extinguisherZ + .037),
-    new T.Vector3(extinguisherX + .092, 1.15, extinguisherZ + .056),
-  ]);
-  shape(tire, new T.TubeGeometry(extinguisherHose, 12, .012, 6, false));
-
-  box(dark, 5.25, .52, -2.53, .72, .81, .55);
-  box(steel, 5.25, .955, -2.53, .78, .057, .61);
-  for (let y = .22; y < .85; y += .142) {
-    box(cabinet, 5.25, y, -2.23, .67, .114, .05);
-    box(steel, 5.25, y + .031, -2.19, .51, .023, .04);
-  }
-  for (const x of [4.93, 5.56]) box(tire, x, .05, -2.38, .091, .12, .35);
   // Lathe profile with a flat tread and rounded shoulders, scaled to the
   // diameter and axle width of the corresponding garage kart tyres.
   const slick = new T.LatheGeometry([
@@ -421,48 +222,24 @@ function buildWorkshop(scene, renderer) {
   storedSlicks.castShadow = storedSlicks.receiveShadow = true;
   scene.add(storedSlicks);
 
-  const signage = paintTexture(1024, 512, ctx => {
-    ctx.fillStyle = '#f2ead9';
-    ctx.fillRect(0, 0, 1024, 512);
-    ctx.fillStyle = '#192b44';
-    ctx.fillRect(0, 0, 1024, 77);
-    ctx.font = '900 280px sans-serif';
-    ctx.fillText('06', 52, 344);
-    ctx.fillStyle = '#806000';
-    ctx.fillRect(434, 125, 8, 243);
-    ctx.font = '900 139px sans-serif';
-    ctx.fillText('BOX', 504, 287);
-    ctx.fillStyle = '#192b44';
-    ctx.font = 'bold 31px monospace';
-    ctx.fillText('VALE DO CEDRO', 511, 349);
-    ctx.fillRect(0, 448, 1024, 64);
-    for (let i = 0; i < 12; i++) {
-      ctx.fillStyle = i % 2 ? '#233751' : '#d9d3c8';
-      ctx.fillRect(52 + i * 32, 464, 32, 16);
-      ctx.fillStyle = i % 2 ? '#d9d3c8' : '#233751';
-      ctx.fillRect(52 + i * 32, 480, 32, 16);
-    }
-    ctx.fillStyle = '#f2ead9';
-    ctx.font = 'bold 29px monospace';
-    ctx.fillText('MOTOR LAB RACING', 643, 489);
-    ctx.fillStyle = '#7b8996';
-    for (const x of [36, 988]) for (const y of [27, 485]) ctx.fillRect(x, y, 8, 8);
-  });
-  const board = new T.Mesh(
-    new T.PlaneGeometry(1.8, .90),
-    new T.MeshStandardMaterial({map:signage, roughness:.78, emissive:0x555653, emissiveMap:signage, emissiveIntensity:.27}),
-  );
-  board.position.set(-6.31, 2.15, -2.75);
-  board.rotation.y = Math.PI / 2;
-
-  const logoSignage = paintTexture(1024, 512, ctx => {
+  // Uma placa só, com a mesma identidade: fundo marinho, faixa amarela contínua, mesma borda e
+  // as mesmas fontes. A marca fica na metade esquerda e o 06 BOX na direita.
+  const boardArt = paintTexture(2048, 512, ctx => {
     ctx.fillStyle = '#14243b';
-    ctx.fillRect(0, 0, 1024, 512);
+    ctx.fillRect(0, 0, 2048, 512);
     ctx.fillStyle = '#ffd433';
-    ctx.fillRect(0, 0, 1024, 25);
+    ctx.fillRect(0, 0, 2048, 25);
     ctx.strokeStyle = '#718096';
     ctx.lineWidth = 8;
-    ctx.strokeRect(18, 18, 988, 476);
+    ctx.strokeRect(18, 18, 2012, 476);
+    ctx.fillStyle = '#d9d3c8';
+    for (const x of [39, 2009]) for (const y of [40, 472]) {
+      ctx.beginPath();
+      ctx.arc(x, y, 7, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Metade esquerda: a marca.
     ctx.fillStyle = '#ffd433';
     for (let i = 0; i < 3; i++) {
       ctx.beginPath();
@@ -482,36 +259,57 @@ function buildWorkshop(scene, renderer) {
     ctx.fillStyle = '#aeb9c6';
     ctx.font = 'bold 27px monospace';
     ctx.fillText('KARTING  /  VALE DO CEDRO', 256, 429);
-    ctx.fillStyle = '#d9d3c8';
-    for (const x of [39, 970]) for (const y of [40, 461]) {
-      ctx.beginPath();
-      ctx.arc(x, y, 7, 0, Math.PI * 2);
-      ctx.fill();
+
+    // Divisória dourada entre as metades.
+    ctx.fillStyle = 'rgba(255, 212, 51, 0.55)';
+    ctx.fillRect(1018, 96, 6, 320);
+
+    // Metade direita: 06 BOX.
+    ctx.fillStyle = '#f2ead9';
+    ctx.font = '900 280px sans-serif';
+    ctx.fillText('06', 1024 + 52, 344);
+    ctx.fillStyle = '#ffd433';
+    ctx.fillRect(1024 + 434, 125, 8, 243);
+    ctx.font = '900 139px sans-serif';
+    ctx.fillText('BOX', 1024 + 504, 287);
+    ctx.fillStyle = '#aeb9c6';
+    ctx.font = 'bold 31px monospace';
+    ctx.fillText('VALE DO CEDRO', 1024 + 511, 349);
+
+    // Faixa quadriculada e nome da equipe no rodapé da metade direita.
+    for (let i = 0; i < 12; i++) {
+      ctx.fillStyle = i % 2 ? '#d9d3c8' : '#14243b';
+      ctx.fillRect(1024 + 52 + i * 32, 464, 32, 16);
+      ctx.fillStyle = i % 2 ? '#14243b' : '#d9d3c8';
+      ctx.fillRect(1024 + 52 + i * 32, 480, 32, 16);
     }
+    ctx.fillStyle = '#f2ead9';
+    ctx.font = 'bold 29px monospace';
+    ctx.fillText('MOTOR LAB RACING', 1024 + 643, 489);
   });
   const logoMount = new T.Mesh(
-    new T.BoxGeometry(1.92, .96, .08),
+    new T.BoxGeometry(3.76, .96, .08),
     new T.MeshStandardMaterial({color:0x192b44, roughness:.54, metalness:.22}),
   );
-  logoMount.position.set(-3.36, 2.15, portalZ + .26);
+  logoMount.position.set(-4.1, 2.15, portalZ + .26);
   logoMount.rotation.z = 0;
   const logoBoard = new T.Mesh(
-    new T.PlaneGeometry(1.84, .92),
-    new T.MeshStandardMaterial({map:logoSignage, roughness:.78, emissive:0x555653, emissiveMap:logoSignage, emissiveIntensity:.27}),
+    new T.PlaneGeometry(3.68, .92),
+    new T.MeshStandardMaterial({map:boardArt, roughness:.78, emissive:0x555653, emissiveMap:boardArt, emissiveIntensity:.27}),
   );
-  logoBoard.position.set(-3.36, 2.15, portalZ + .32);
+  logoBoard.position.set(-4.1, 2.15, portalZ + .32);
   logoBoard.rotation.z = 0;
   const logoMountSpacers = new T.Mesh(
     new T.BoxGeometry(.08, .08, .13),
     new T.MeshStandardMaterial({color:0x778796, roughness:.42, metalness:.68}),
   );
-  logoMountSpacers.position.set(-3.36, 2.15, portalZ + .14);
-  const spacers = [-.72, .72].map(offset => {
+  logoMountSpacers.position.set(-4.1, 2.15, portalZ + .14);
+  const spacers = [-1.5, -.5, .5, 1.5].map(offset => {
     const spacer = logoMountSpacers.clone();
     spacer.position.x += offset;
     return spacer;
   });
-  scene.add(board, logoMount, ...spacers, logoBoard);
+  scene.add(logoMount, ...spacers, logoBoard);
 
   // Group the repeated architecture by material and keep the static transforms on the GPU.
   const unit = new T.BoxGeometry(1, 1, 1);
@@ -527,16 +325,6 @@ function buildWorkshop(scene, renderer) {
     });
     batch.receiveShadow = material !== fixture;
     scene.add(batch);
-  }
-  for (const [material, batches] of shapes) {
-    for (const parts of batches.values()) {
-      const geometry = mergeGeometries(parts);
-      parts.forEach(part => part.dispose());
-      if (!geometry) throw new Error('Não foi possível agrupar a geometria dos equipamentos');
-      const equipment = new T.Mesh(geometry, material);
-      equipment.receiveShadow = true;
-      scene.add(equipment);
-    }
   }
   return floor;
 }
@@ -706,7 +494,7 @@ const moods = [
   {sky:[0x111c36, 0x455273], rim:0x819fcf, outside:.34, night:1},
 ];
 
-export function createGaragePreview(renderer, canvas, kartBody, contact, initialHour, initialWet) {
+export function createGaragePreview(renderer, canvas, kartBody, contact, initialHour, initialWet, workshopProps = null) {
   const target = new T.CanvasTarget(canvas);
   const scene = new T.Scene();
   const camera = new T.PerspectiveCamera(36, 1, .04, 100);
@@ -714,6 +502,7 @@ export function createGaragePreview(renderer, canvas, kartBody, contact, initial
   scene.environment = workshopEnvironment();
 
   const floor = buildWorkshop(scene, renderer);
+  if (workshopProps) scene.add(workshopProps);
   const exterior = buildApron(scene);
   const key = new T.SpotLight(0xfff0dc, 143, 16, .74, .62, 2);
   key.position.set(1.55, 3.22, 2.58);

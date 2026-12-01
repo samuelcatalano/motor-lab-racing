@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Props da oficina · visualização</title>
+  <style>
+    :root { color-scheme: dark; }
+    html, body { margin: 0; height: 100%; background: #1b2330; font-family: system-ui, sans-serif; color: #e8ecf2; overflow: hidden; }
+    #bar { position: fixed; top: 12px; left: 12px; right: 12px; z-index: 2; display: flex; flex-wrap: wrap; gap: 8px; }
+    #bar button { font: 600 13px/1 system-ui, sans-serif; padding: 9px 12px; border: 1px solid #ffffff40; border-radius: 6px; background: #0e1520d9; color: #f5eee0; cursor: pointer; }
+    #bar button:hover, #bar button[aria-pressed="true"] { border-color: #ffd433; color: #ffd433; }
+    #status { position: fixed; bottom: 12px; left: 12px; z-index: 2; font-size: 13px; color: #c0ccd7; background: #0e1520d9; padding: 8px 10px; border-radius: 6px; }
+    canvas { display: block; }
+  </style>
+</head>
+<body>
+  <nav id="bar">
+    <button data-focus="all" aria-pressed="true">Oficina toda</button>
+    <button data-focus="pegboard">Chapa perfurada</button>
+    <button data-focus="bench">Bancada</button>
+    <button data-focus="cabinet">Armário alto</button>
+    <button data-focus="cart">Carrinho</button>
+    <button data-focus="charger">Carregador e galões</button>
+    <button data-focus="stand">Cavalete em X</button>
+    <button data-focus="extinguisher">Extintor</button>
+    <button data-focus="reel">Carretel</button>
+  </nav>
+  <div id="status">Carregando modelos…</div>
+
+  <script type="module">
+    import * as THREE from 'three/webgpu';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+    // Mesmas coordenadas de garage-view.js e de tools/blender/workshop-props.py.
+    const FOCUS = {
+      all: { target: [-3.4, 0.9, -2.2], eye: [-0.2, 2.6, 2.4] },
+      pegboard: { target: [-3.76, 1.25, -3.40], eye: [-3.05, 1.45, -2.05] },
+      bench: { target: [-3.70, 0.55, -2.95], eye: [-1.35, 1.35, -0.75] },
+      cabinet: { target: [5.25, 0.55, -2.45], eye: [4.05, 1.30, -1.25] },
+      cart: { target: [-4.43, 0.42, -2.08], eye: [-3.35, 1.10, -0.85] },
+      charger: { target: [-3.35, 0.20, -0.45], eye: [-2.10, 1.15, 0.95] },
+      stand: { target: [-2.52, 0.25, -1.96], eye: [-1.45, 0.95, -1.05] },
+      extinguisher: { target: [-2.05, 1.20, -3.20], eye: [-1.50, 1.45, -2.55] },
+      reel: { target: [-2.59, 1.19, -3.40], eye: [-1.90, 1.55, -2.30] },
+    };
+
+    const status = document.getElementById('status');
+    const renderer = new THREE.WebGPURenderer({ antialias: true });
+    await renderer.init();
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    document.body.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x2a3442);
+    // Ambiente de sala para o metal refletir luz (sem ele, as peças cromadas saem pretas).
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.add(new THREE.HemisphereLight(0xdfe8f5, 0x3b3f44, 1.4));
+    const sun = new THREE.DirectionalLight(0xfff1dc, 2.4);
+    sun.position.set(3, 6, 4);
+    scene.add(sun);
+
+    const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.02, 100);
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+
+    function focus(name) {
+      const view = FOCUS[name];
+      controls.target.set(...view.target);
+      camera.position.set(...view.eye);
+      controls.update();
+      document.querySelectorAll('#bar button').forEach(button => {
+        button.setAttribute('aria-pressed', String(button.dataset.focus === name));
+      });
+    }
+    document.querySelectorAll('#bar button').forEach(button => {
+      button.addEventListener('click', () => focus(button.dataset.focus));
+    });
+
+    try {
+      const gltf = await new GLTFLoader().loadAsync('/assets/garage/workshop-props.glb');
+      gltf.scene.traverse(object => {
+        if (object.isMesh) { object.castShadow = false; object.receiveShadow = false; }
+      });
+      scene.add(gltf.scene);
+      status.textContent = 'Modelos carregados: ' + gltf.scene.children.length + ' peça(s). Arraste para girar, role para aproximar.';
+    } catch (error) {
+      status.textContent = 'Não consegui carregar o GLB: ' + error.message;
+      console.error(error);
+    }
+    focus('all');
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+    renderer.setAnimationLoop(() => {
+      controls.update();
+      renderer.render(scene, camera);
+    });
+  </script>
+</body>
+</html>
