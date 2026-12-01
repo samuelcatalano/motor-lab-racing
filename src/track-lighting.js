@@ -5,7 +5,7 @@ import {
 } from 'three/tsl';
 import { times } from './conditions.js';
 
-export const activeFloodlightCount=9;
+export const activeFloodlightCount=10;
 
 export function createSkyMaterial() {
   // The sky dome is background scenery; scene-distance fog belongs on world geometry.
@@ -113,9 +113,60 @@ function noise(point) {
     mix(hash(cell.add(vec2(0,1))),hash(cell.add(vec2(1,1))),f.x),f.y);
 }
 
+// Postes ao longo da pista, alternando os lados; o refletor mira um ponto um pouco à frente.
+export function floodlightPosts(track) {
+  const count=Math.ceil(track.length/22);
+  return Array.from({length:count},(_,i)=>{
+    const u=(i+.40)/count;
+    const {point,tangent}=track.at(u,(i % 2 ? -1 : 1)*(track.width/2+5.1));
+    return {point,tangent,target:track.at(u+.0105).point,lamp:point.clone().setY(10.8)};
+  });
+}
+
+// Janela antecipada do pool: o poste mais próximo, 6 à frente e 2 atrás, nessa prioridade.
+export function poolWindow(anchor,count,size=activeFloodlightCount) {
+  const ahead=Math.min(size,count)-2;
+  return [...Array.from({length:ahead},(_,k)=>(anchor+k)%count),
+    (anchor-1+count)%count,(anchor-2+count)%count].slice(0,Math.min(size,count));
+}
+
+// Reatribui refletores sem nada pular na tela: um refletor só sai do seu poste se esse poste já não
+// está visível e saiu da janela, e só vai para um poste da janela que ainda não está visível.
+// posts[slot] = poste iluminado (-1 = livre, intensidade zero). Devolve os slots que mudaram.
+export function planPool(posts,window,visible) {
+  const free=posts.flatMap((post,slot)=>post<0 || (!window.includes(post) && !visible(post)) ? [slot] : []);
+  const changed=[];
+  for (const post of window) {
+    if (!free.length) break;
+    if (posts.includes(post) || visible(post)) continue;
+    const slot=free.shift();
+    posts[slot]=post;
+    changed.push(slot);
+  }
+  return changed;
+}
+
+// "Visível" = a área iluminada (esfera em volta do alvo) está no quadro e a menos de 90 m da câmera.
+// Mais longe que isso a poça é pequena e some na neblina; é o limite onde uma troca ainda pode ocorrer.
+export const poolSightRange=90;
+export function poolVisibility(camera,targets) {
+  const frustum=new T.Frustum(), sphere=new T.Sphere(), matrix=new T.Matrix4();
+  return {
+    update() {
+      camera.updateMatrixWorld();
+      frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+    },
+    visible(post) {
+      sphere.set(targets[post],16);
+      return camera.position.distanceTo(targets[post])<poolSightRange+16 && frustum.intersectsSphere(sphere);
+    },
+  };
+}
+
 function floodlights(scene, track) {
   const count = Math.ceil(track.length / 22);
   const coordinates = [];
+  const postList = floodlightPosts(track);
   const structure = new T.MeshStandardMaterial({color:0x616969,metalness:.32,roughness:.64});
   const housings = new T.MeshStandardMaterial({color:0x293537,metalness:.36,roughness:.58});
   const bulbs = new T.MeshStandardMaterial({color:0xffffff,emissive:0xffffff,emissiveIntensity:0});
@@ -123,21 +174,14 @@ function floodlights(scene, track) {
   const masts = new T.InstancedMesh(new T.CylinderGeometry(.077,.151,10.9,9), structure, count);
   const frames = new T.InstancedMesh(new T.BoxGeometry(1.82,.105,.14), structure, count);
   const heads = new T.InstancedMesh(new T.BoxGeometry(.57,.40,.24), housings, count*3);
-  // Painéis acesos e apagados em duas malhas: o acendimento um a um só muda o count de cada uma.
-  // A malha apagada guarda os painéis em ordem inversa, então count=total-acesos cobre o resto.
-  const panelGeometry = new T.BoxGeometry(.50,.32,.029);
-  const emitters = new T.InstancedMesh(panelGeometry, bulbs, count*3);
-  const darkEmitters = new T.InstancedMesh(panelGeometry, new T.MeshStandardMaterial({color:0xffffff}), count*3);
-  emitters.frustumCulled = darkEmitters.frustumCulled = false;
-  const panels = count*3;
+  // Uma malha só para todos os painéis: o acendimento muda só emissiveIntensity, nunca count nem visible.
+  const emitters = new T.InstancedMesh(new T.BoxGeometry(.50,.32,.029), bulbs, count*3);
+  emitters.frustumCulled = false;
   const glowPositions = [];
   const transform = new T.Object3D();
   const axis = new T.Vector3(0,1,0);
   for (let i=0; i<count; i++) {
-    const u=(i+.40)/count;
-    const {point,tangent}=track.at(u,(i % 2 ? -1 : 1)*(track.width/2+5.1));
-    const target=track.at(u+.0105).point;
-    const lamp=point.clone().setY(10.8);
+    const {point,tangent,target,lamp}=postList[i];
     coordinates.push({lamp,target,mast:i});
     transform.rotation.set(0,0,0);
     transform.position.copy(point).setY(.16);
@@ -160,13 +204,12 @@ function floodlights(scene, track) {
       transform.position.addScaledVector(direction,.139);
       transform.updateMatrix();
       emitters.setMatrixAt(i*3+j,transform.matrix);
-      darkEmitters.setMatrixAt(panels-1-(i*3+j),transform.matrix);
       glowPositions.push(transform.position.x,transform.position.y,transform.position.z);
     }
   }
   footings.receiveShadow=true;
   masts.castShadow=true;
-  scene.add(footings,masts,frames,heads,emitters,darkEmitters);
+  scene.add(footings,masts,frames,heads,emitters);
 
   const glowCanvas=document.createElement('canvas');
   glowCanvas.width=glowCanvas.height=64;
@@ -181,18 +224,22 @@ function floodlights(scene, track) {
     map:new T.CanvasTexture(glowCanvas),color:0xffffff,transparent:true,opacity:0,
     depthWrite:false,blending:T.AdditiveBlending,
   });
+  // Um halo por painel (3 por poste); i já é o deslocamento do x no array plano.
   const glowSprites=glowPositions.reduce((sprites,_,i)=>{
     if(i%3!==0) return sprites;
     const sprite=new T.Sprite(glowMaterial);
-    sprite.position.fromArray(glowPositions,i*3);
+    sprite.position.fromArray(glowPositions,i);
     sprite.scale.setScalar(.72);
-    sprite.visible=false;
     scene.add(sprite);
     sprites.push(sprite);
     return sprites;
   },[]);
 
-  const lights=Array.from({length:Math.min(activeFloodlightCount,count)},(_,i)=>{
+  // Pool de 10 refletores, com sombreamento normal de SpotLight. A janela é
+  // antecipada pela ordem dos postes na pista (6 à frente, 2 atrás) e um refletor só troca de poste
+  // fora do quadro (planPool): na tela, cada poste aceso fica parado e com intensidade constante.
+  const slots=Math.min(activeFloodlightCount,count);
+  const lights=Array.from({length:slots},(_,i)=>{
     const light=new T.SpotLight(0xffffff,0,48,.94,.63,2);
     if(i===0) {
       light.castShadow=true;
@@ -204,74 +251,63 @@ function floodlights(scene, track) {
     return light;
   });
   const reflections={
-    lampPoints:{value:Array.from({length:activeFloodlightCount},()=>new T.Vector3(1e4,10,1e4))},
+    // Reflexo na pista molhada: todos os postes, em posições fixas (nada pula no reflexo).
+    lampPoints:{value:coordinates.map(({lamp})=>lamp.clone())},
     lampReflection:{value:0},
     lampReflectionNode:uniform(0),
   };
-  let level=0, nearest=-1, lit=panels, wetLook=false, ordered=coordinates.slice(0,lights.length);
-  // Cada refletor segue um poste próximo do kart e só acende se o poste já acendeu.
-  function aim() {
-    lights.forEach((light,i)=>{
-      light.intensity=ordered[i].mast*3<lit ? level*713 : 0;
-    });
+  const posts=new Array(slots).fill(-1); // poste iluminado por cada refletor
+  let anchor=-1, level=0, sight=null;
+  const last={x:0,z:0};
+  function aim(slot) {
+    const post=posts[slot], light=lights[slot];
+    // Refletor livre fica zerado; os acesos têm sempre a mesma intensidade.
+    light.intensity=post<0 ? 0 : level*713;
+    if(post<0) return;
+    light.position.copy(coordinates[post].lamp);
+    light.target.position.copy(coordinates[post].target);
   }
+  // Painéis e halos ficam sempre na cena, de dia com intensidade zero; os refletores nunca mudam
+  // visible nem castShadow (isso recompila pipelines), só intensidade e posição.
   return {
     reflections,
-    panels,
-    // Liga ou desliga os refletores uma vez por transição (mudar visible recompila pipelines).
-    enable(on) {
-      lights.forEach(light=>{ light.visible=on; });
-    },
-    set(power,wet,litPanels=panels){
+    set(power,wet){
       level=power;
-      lit=litPanels;
-      wetLook=wet;
       reflections.lampReflection.value=wet?power:0;
       reflections.lampReflectionNode.value=wet?power:0;
       bulbs.emissiveIntensity=power*3.4;
-      emitters.count=power>0 ? lit : 0;
-      darkEmitters.count=panels-emitters.count;
       glowMaterial.opacity=power*.82;
-      glowSprites.forEach((sprite,k)=>{
-        sprite.visible=power>0 && k<lit;
-        sprite.scale.setScalar(wetLook?1.04:.72);
-      });
-      aim();
+      glowSprites.forEach(sprite=>sprite.scale.setScalar(wet?1.04:.72));
+      posts.forEach((_,slot)=>aim(slot));
     },
-    update(kart) {
-      if(!level) return;
+    update(kart,camera) {
       let best=Infinity, closest=0;
       for (const [i,{lamp}] of coordinates.entries()) {
         const d=(lamp.x-kart.x)**2+(lamp.z-kart.z)**2;
         if(d<best){best=d;closest=i;}
       }
-      if(closest===nearest) return;
-      nearest=closest;
-      ordered=coordinates.slice().sort(({lamp:a},{lamp:b})=>
-        ((a.x-kart.x)**2+(a.z-kart.z)**2)-((b.x-kart.x)**2+(b.z-kart.z)**2));
-      lights.forEach((light,i)=>{
-        light.position.copy(ordered[i].lamp);
-        light.target.position.copy(ordered[i].target);
-        reflections.lampPoints.value[i].copy(ordered[i].lamp);
-      });
-      aim();
+      sight??=poolVisibility(camera,coordinates.map(({target})=>target));
+      sight.update();
+      // Início da corrida ou kart reposicionado (andou mais de 15 m num quadro): monta o pool de uma vez.
+      const jumped=anchor<0 || Math.hypot(kart.x-last.x,kart.z-last.z)>15;
+      last.x=kart.x; last.z=kart.z;
+      if(jumped) {
+        planPool(posts.fill(-1),poolWindow(closest,count,slots),()=>false);
+        anchor=closest;
+        posts.forEach((_,slot)=>aim(slot));
+        return;
+      }
+      anchor=closest;
+      planPool(posts,poolWindow(anchor,count,slots),post=>sight.visible(post)).forEach(aim);
     },
   };
 }
 
-// Anoitecer em etapas: céu, neblina e luz mudam em degraus visíveis (não suaves),
-// e os painéis acendem (ou apagam) um a um com um pequeno atraso entre eles.
-export const duskSteps={count:5, seconds:.55, lampSweep:4};
-export function duskSchedule(elapsed, fromLamps, toLamps, panels) {
-  const step=Math.min(duskSteps.count, Math.floor(elapsed/duskSteps.seconds)+1);
-  const blend=step/duskSteps.count;
-  const delay=Math.min(.12, duskSteps.lampSweep/panels);
-  const switched=Math.min(panels, Math.floor(elapsed/delay)+1);
-  const done=blend>=1 && switched>=panels;
-  if (fromLamps>0 && toLamps>0) return {blend, power:fromLamps+(toLamps-fromLamps)*blend, lit:panels, done:blend>=1};
-  if (toLamps>0) return {blend, power:toLamps, lit:switched, done};
-  if (fromLamps>0) return {blend, power:fromLamps, lit:panels-switched, done};
-  return {blend, power:0, lit:panels, done:blend>=1};
+// Céu, neblina e sol seguem esta curva suave; os refletores trocam de uma vez (ver step).
+export const duskSeconds=3.5;
+export function duskCurve(elapsed) {
+  const t=Math.min(1,Math.max(0,elapsed/duskSeconds));
+  return t*t*(3-2*t);
 }
 
 export function addTrackLighting(scene, renderer, track, panorama) {
@@ -290,7 +326,7 @@ export function addTrackLighting(scene, renderer, track, panorama) {
   scene.add(skyLight,sun,sun.target);
   const lamps=floodlights(scene,track);
   const fog=scene.fog=new T.FogExp2(0xbecacc,.0012);
-  // Valores numéricos de um horário; a transição mistura dois deles em degraus.
+  // Valores numéricos de um horário; a transição mistura dois deles numa curva contínua.
   function conditionsFor(hour,wet) {
     const preset=times[hour];
     const night=hour==='night';
@@ -331,13 +367,9 @@ export function addTrackLighting(scene, renderer, track, panorama) {
   return {
     reflections:lamps.reflections,
     set(hour,wet) {
-      const target=conditionsFor(hour,wet), night=hour==='night';
+      const target=conditionsFor(hour,wet);
       wetLook=wet;
-      // Flags que recompilam pipelines mudam uma vez, já no estado final,
-      // para o prepareConditions compilar exatamente o que será desenhado.
-      sun.visible=!night;
-      sun.castShadow=!wet&&!night;
-      lamps.enable(target.lamps>0);
+      // Sol e refletores nunca saem da cena nem mudam castShadow: de noite o sol só vai a intensidade zero.
       // Primeira chamada (ou só a chuva mudou): aplica direto, sem etapas.
       if (!current || current.hour===hour) {
         apply(target,target,1);
@@ -356,25 +388,26 @@ export function addTrackLighting(scene, renderer, track, panorama) {
       if (!transition) return;
       transition.elapsed+=dt;
       const {from,to,elapsed}=transition;
-      const stage=duskSchedule(elapsed,from.lamps,to.lamps,lamps.panels);
-      apply(from,to,stage.blend);
-      lamps.set(stage.power,wetLook,stage.lit);
+      const blend=duskCurve(elapsed);
+      apply(from,to,blend);
+      // Refletores trocam de uma vez, no meio da transição, com intensidade fixa: nada de subir aos poucos.
+      lamps.set(blend>=.5?to.lamps:from.lamps,wetLook);
       transition.shown={...to,
         sun:uniforms.sun.value.clone(), phase:uniforms.phase.value, rain:uniforms.rain.value,
         sky:skyLight.color.clone(), ground:skyLight.groundColor.clone(), fill:skyLight.intensity,
         sunColor:sun.color.clone(), sunPower:sun.intensity, ambient:scene.environmentIntensity,
         fog:fog.color.clone(), density:fog.density, exposure:renderer.toneMappingExposure,
-        lamps:stage.power};
-      if (stage.done) transition=null;
+        lamps:blend>=.5?to.lamps:from.lamps};
+      if (blend>=1) transition=null;
     },
     update(kart,camera,dt) {
       this.step(dt);
       sky.position.copy(camera.position);
       uniforms.clock.value+=dt;
       nodes.clock.value=uniforms.clock.value;
+      lamps.update(kart,camera);
       sun.target.position.set(kart.x,0,kart.z);
       sun.position.copy(sun.target.position).addScaledVector(uniforms.sun.value,75);
-      lamps.update(kart);
     },
   };
 }

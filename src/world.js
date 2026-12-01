@@ -11,7 +11,7 @@ import { addTireTrail } from './tire-trail.js';
 import { addTracksideDetails } from './trackside-view.js';
 import { addStartGantry } from './start-gantry.js';
 import { loadBarrierTyres } from './barrier-tyres.js';
-import { activeFloodlightCount, addTrackLighting } from './track-lighting.js';
+import { addTrackLighting } from './track-lighting.js';
 import { addRain, addWaterBeading } from './weather-effects.js';
 import { createGaragePreview } from './garage-view.js';
 import { loadWorkshopProps } from './workshop-props.js';
@@ -221,8 +221,10 @@ function addVerge(scene, track, rng) {
   verge.receiveShadow = true;
   scene.add(verge);
 }
-function tireBarriers(scene, track, tyres) {
-  const stacks = [];
+// gravelStacks: pilhas da borda das caixas de brita. A pilha fixa da zebra que cairia
+// a menos de 1,5 m de uma delas (ou dentro da brita) é descartada para não sobrepor.
+function tireBarriers(scene, track, tyres, gravelStacks = []) {
+  const stacks = [...gravelStacks];
   for (const [from, to] of track.curbs ?? []) {
     const middle = (from + to) / 2;
     const a = track.at(middle - .009).tangent;
@@ -233,7 +235,7 @@ function tireBarriers(scene, track, tyres) {
     for (let i = 0; i < count; i++) {
       const progress = middle - span / 2 + (i + .5) * span / count;
       const {point} = track.at(progress, side * (track.width / 2 + 6.56));
-      stacks.push(point);
+      if (gravelStacks.every(other => other.distanceToSquared(point) > 2.25)) stacks.push(point);
     }
   }
   if (!stacks.length) return;
@@ -508,6 +510,7 @@ function gravelTraps(scene, track, anisotropy) {
   const near = track.width / 2 + .23;
   const mat = new T.MeshStandardMaterial({...gravelMaps(track.seed, anisotropy), bumpScale:.07, roughness:.97});
   const group = new T.Group();
+  const stacks = [];
   for (const zone of gravelZones(track)) {
     const rng = random(track.seed + Math.round(zone.from * 1e5));
     const steps = Math.ceil((zone.to - zone.from) * track.length / 1.1);
@@ -519,20 +522,29 @@ function gravelTraps(scene, track, anisotropy) {
       while (width > .4 && !fencePointClear(track, track.at(wrapped, zone.side * (near + width + .6)).point, wrapped)) width -= .5;
       return zone.side * (near + Math.max(width, .4));
     };
+    // Pneus na borda externa da brita, a cada .67 m; pula o pneu que cairia sobre outro trecho da pista.
+    const count = Math.ceil((zone.to - zone.from) * track.length / .67);
+    for (let i = 0; i < count; i++) {
+      const t = (i + .5) / count;
+      const progress = ((zone.from + t * (zone.to - zone.from)) % 1 + 1) % 1;
+      const {point} = track.at(progress, outer(progress, t) + zone.side * .5);
+      if (fencePointClear(track, point, progress, .45)) stacks.push(point);
+    }
     const inner = zone.side * near;
     if (zone.side < 0) ribbon(group, track, mat, outer, inner, -.02, zone.from, zone.to, steps);
     else ribbon(group, track, mat, inner, outer, -.02, zone.from, zone.to, steps);
   }
   const parts = group.children.map(mesh => mesh.geometry);
-  if (!parts.length) return;
+  if (!parts.length) return stacks;
   const trap = new T.Mesh(mergeGeometries(parts), mat);
   trap.receiveShadow = true;
   scene.add(trap);
   parts.forEach(geometry => geometry.dispose());
+  return stacks;
 }
 
-function fencePointClear(track, point, progress) {
-  const clearance = track.width / 2 + .35;
+function fencePointClear(track, point, progress, extra = 0) {
+  const clearance = track.width / 2 + .35 + extra;
   const localProgress = 6 / track.length;
   for (let i = 0; i < track.samples.length; i++) {
     const sampleProgress = i / track.count;
@@ -578,7 +590,7 @@ function circuit(scene, track, anisotropy, road, roadDetail, wetness, rainClock,
     const b = (half + .23) * side;
     ribbon(scene, track, edgeGravel, Math.min(a,b), Math.max(a,b), -.012);
   }
-  gravelTraps(scene, track, anisotropy);
+  const gravelStacks = gravelTraps(scene, track, anisotropy);
   const rubber = cornerWear(track.seed);
   const markings = new T.Group();
   const paintWear = wornRoadPaint(track.seed, anisotropy);
@@ -667,7 +679,7 @@ function circuit(scene, track, anisotropy, road, roadDetail, wetness, rainClock,
   rails.count = railCount;
   posts.castShadow = rails.castShadow = rails.receiveShadow = true;
   scene.add(posts, rails);
-  tireBarriers(scene, track, barrierTyres);
+  tireBarriers(scene, track, barrierTyres, gravelStacks);
 
   const gantry = new T.Group();
   const {point, tangent} = track.at(0);
@@ -880,12 +892,19 @@ export async function createWorld(canvas, track, {
       updateView(nextView.kart, 0, nextView.mode, true, nextView.lapTime, nextView.bestLap ?? '—');
       onProgress({stage:'pipelines'});
       let active = true;
+      // compileAsync só compila o que está no frustum; sem o culling, o cenário fora da câmera
+      // também ganha pipelines agora, em vez de surgir aos pedaços quando o kart se move.
+      const culled = [];
+      scene.traverse(object => {
+        if (object.frustumCulled) { culled.push(object); object.frustumCulled = false; }
+      });
       try {
         await renderer.compileAsync(scene, camera, null, ({loaded, total}) => {
           if (active) onProgress({stage:'pipelines', progress:loaded, total});
         });
       } finally {
         active = false;
+        culled.forEach(object => { object.frustumCulled = true; });
       }
     },
     render(kart, dt, mode, snap = false, lapTime = '—', bestLap = '—') {
