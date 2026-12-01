@@ -1,0 +1,26 @@
+Árvore de acessibilidade do diálogo "Escolher traçado" (aberto, 1920×1080, Noite · Chuva), transcrita da saída do chrome-devtools take_snapshot:
+
+uid=4_1 dialog "Escolher traçado" modal
+  uid=4_2 banner
+    uid=4_3 heading "Escolher traçado" level="2"
+    uid=4_4 button "Fechar seletor de traçados"
+  uid=4_5 searchbox "Buscar traçado" focusable focused
+  uid=4_6 "Ordenar"
+  uid=4_7 combobox "Ordenar" expandable haspopup="menu" value="Alfabética"
+    uid=4_8 option "Alfabética" selected
+    uid=4_9 option "Extensão"
+    uid=4_10 option "Recorde"
+  uid=4_11 "Setas movem, Enter escolhe, Shift+Enter favorita, Esc fecha. Digite para buscar."
+  uid=4_12 listbox "Traçados" orientation="vertical"
+    uid=4_13 option "Alfa Romeo, metragem a confirmar, Sem recorde, favorito, provisório"
+    uid=4_14 option "Alonso, 870 m, Novo, favorito"
+    uid=4_15 option "Alonso, 870 m, Novo, favorito"
+    uid=4_16 option "Sainz, 887 m, Novo"
+    uid=4_17 option "Rosberg, 1020 m, Recorde 00:58.107 · 1 volta"
+    uid=4_18 option "Vale do Cedro, 564 m, Novo" selected
+    ... (demais options, 24 traçados em ordem alfabética dentro de cada grupo)
+
+Observações:
+- Os grupos (role=group, com título) não aparecem na saída resumida do snapshot.
+- Faixas Favoritos e Recentes repetem traçados como options. Intencional (atalhos).
+- Nome da listbox: "Traçados" (ajustado após a primeira leitura, que herdava o título do diálogo).

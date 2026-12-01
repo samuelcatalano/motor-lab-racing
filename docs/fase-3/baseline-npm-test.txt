@@ -1,0 +1,96 @@
+
+> motor-lab-racing@0.1.0 test
+> node --test test/
+
+✔ cockpit shows the road ahead and the whole steering rim together (5098.624834ms)
+✔ wet asphalt extends braking and sustains more lateral slip (2.051542ms)
+✔ existing dry records and wet records are independent (0.218833ms)
+✔ driver holds a neutral pose at rest (0.7385ms)
+✔ driver turns his helmet toward the corner and braces under braking (0.097375ms)
+✔ imported driver wrists stay straight and hands stay fixed on the rim through full lock (60.462166ms)
+✔ the seated arm stays on the elbow side and reaches both ends of steering travel (0.5765ms)
+✔ throttle and brake drive only their own foot and preserve pedal contact (2.54ms)
+✔ a Blender-authored garage grip preserves its rest pose and follows steering (3.044792ms)
+✔ wrist twist receives half of the hand rotation relative to its rest pose (3.023333ms)
+⚠ Blender garage gloves enclose the rim without crossing its surface during menu movement (56.616167ms) # Known rig/skinning issue in the garage kart asset (GX-08, docs/audit/GAME-EXPERIENCE-AUDIT.md). Fix in Blender rig or weights, not in frontend code.
+✔ garage grip keeps wrists near neutral, mirrors both hands and keeps palms on the rim (97.937875ms)
+✔ speed is shown in km/h, rounded, always three digits (0.39725ms)
+✔ deltas use a sign, a decimal comma and seconds (0.098375ms)
+✔ status prefers invalid lap, start hint, record notice, lap note, then sector note (0.077958ms)
+✔ writeHud writes each HUD field once, in the documented order (1.672792ms)
+✔ the imported wheels, steering and gloves follow driving input (3.012291ms)
+✔ road material is a PBR node material with dynamic color, roughness, and normal nodes (1.2755ms)
+✔ kart water beading converts standard materials to PBR node materials (0.891917ms)
+✔ Racer holds both sides of the rim with opposed thumbs through full steering travel (90.7865ms)
+✔ normalizes persisted audio gains and clamps out-of-range values (1.771041ms)
+✔ sound configure persists partial updates and settings returns a copy (0.357583ms)
+⚠ one shared audio graph starts menu audio, then ramps it out on race transition (2.430708ms) # Stale: menu music now loops a buffer (src/sound.js:108-117); the procedural 45 ms lookahead this test expects was removed. Rewrite for the buffer path. See FE-03 in docs/audit/FRONTEND-ARCHITECTURE-AUDIT.md.
+✔ new keys use one prefix and never collide with legacy keys (0.599792ms)
+✔ a legacy record is read once and copied to the new key (0.321042ms)
+✔ wet and dry records stay separate, legacy wet key maps to the new wet key (0.995667ms)
+✔ the new key wins over a legacy value (0.143333ms)
+✔ sound settings migrate from the legacy key (0.128375ms)
+✔ missing or throwing storage degrades to null without throwing (0.255708ms)
+✔ surface maps are repeatable, seed dependent and contain separate scalar detail (3.670833ms)
+✔ low frequency surface detail wraps across the edge (0.732ms)
+✔ a full lap records the lap time and the checkpoint splits (0.754958ms)
+✔ later laps report a sector delta against the stored best (0.135084ms)
+✔ a provisional track never records a best lap or splits (0.108375ms)
+✔ normal driving and braking at rest do not create tire effects (0.684666ms)
+✔ hard braking and sideways slip make sound and smoke on asphalt (0.096708ms)
+✔ off-track stress emits dust instead of asphalt smoke (0.060916ms)
+✔ includes every Nova Odessa circuit with the published names (0.676041ms)
+✔ all circuits create a closed playable route with timing gates (49.227792ms)
+✔ official routes keep source lengths without misplaced paddocks or raster previews (30.832041ms)
+✔ the starting grid is staggered in metres before the timing line (0.418542ms)
+✔ sky dome material is not blended into scene fog (0.610209ms)
+✔ procedural atmosphere can build without a photographic sky (0.511291ms)
+✔ nightfall follows one smooth curve, with no steps (0.093042ms)
+✔ floodlight pool never moves a light that is on screen and has the next post lit before the kart arrives (19.952625ms)
+✔ projects the racing line and the finish onto the same map (5.277459ms)
+✔ rejects before creating a renderer when WebGPU is missing (0.535542ms)
+✔ rejects before creating a renderer when no WebGPU adapter is available (0.092ms)
+✔ disposes and rejects if Three.js initializes a non-WebGPU backend (0.087666ms)
+✔ returns the renderer after a WebGPU backend initializes (0.068459ms)
+ℹ tests 50
+ℹ suites 0
+ℹ pass 48
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 2
+ℹ duration_ms 5257.430583
+
+✖ failing tests:
+
+test at test/garage-grip.test.js:8:1
+⚠ Blender garage gloves enclose the rim without crossing its surface during menu movement (56.616167ms) # Known rig/skinning issue in the garage kart asset (GX-08, docs/audit/GAME-EXPERIENCE-AUDIT.md). Fix in Blender rig or weights, not in frontend code.
+  ReferenceError [Error]: document is not defined
+      at steeringBumpMap (file:///Users/samuel.catalano/Projects/samuelcatalano/motor-lab-racing/src/kart-view.js:294:18)
+      at finish (file:///Users/samuel.catalano/Projects/samuelcatalano/motor-lab-racing/src/kart-view.js:323:25)
+      at file:///Users/samuel.catalano/Projects/samuelcatalano/motor-lab-racing/src/kart-view.js:330:9
+      at Mesh.traverse (file:///Users/samuel.catalano/Projects/samuelcatalano/motor-lab-racing/node_modules/three/build/three.core.js:12978:3)
+      at finishImportedSteering (file:///Users/samuel.catalano/Projects/samuelcatalano/motor-lab-racing/src/kart-view.js:317:12)
+      at buildKart (file:///Users/samuel.catalano/Projects/samuelcatalano/motor-lab-racing/src/kart-view.js:444:22)
+      at TestContext.<anonymous> (file:///Users/samuel.catalano/Projects/samuelcatalano/motor-lab-racing/test/garage-grip.test.js:14:37)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+
+test at test/sound.test.js:23:1
+⚠ one shared audio graph starts menu audio, then ramps it out on race transition (2.430708ms) # Stale: menu music now loops a buffer (src/sound.js:108-117); the procedural 45 ms lookahead this test expects was removed. Rewrite for the buffer path. See FE-03 in docs/audit/FRONTEND-ARCHITECTURE-AUDIT.md.
+  AssertionError [ERR_ASSERTION]: schedules a menu music lookahead tick
+  + actual - expected
+  
+  + 'undefined'
+  - 'function'
+  
+      at TestContext.<anonymous> (file:///Users/samuel.catalano/Projects/samuelcatalano/motor-lab-racing/test/sound.test.js:83:12)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'undefined',
+    expected: 'function',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

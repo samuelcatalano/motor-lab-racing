@@ -4,10 +4,10 @@ import {makeTrack, makeTrackMap, tracks} from '../src/track.js';
 import {spawn} from '../src/drive.js';
 
 const publishedNames = [
-  'Rosberg', 'Sainz', 'Vestappen', 'Vettel', 'Yas Marina', 'Alfa Romeo',
-  'Alonso', 'Aston Martin', 'Catalunha', 'Donnington Park', 'Fangio',
+  'Rosberg', 'Sainz', 'Verstappen', 'Vettel', 'Yas Marina', 'Alfa Romeo',
+  'Alonso', 'Aston Martin', 'Catalunha', 'Donington Park', 'Fangio',
   'Hungaroring', 'Laguna Seca II', 'Mario Andretti', 'Norris', 'Raul Boesel',
-  'Russel', 'Barrichello', 'Catalunha Longo', 'Hamilton', 'Lamborghini',
+  'Russell', 'Barrichello', 'Catalunha Longo', 'Hamilton', 'Lamborghini',
   'Leclerc', 'Perez',
 ];
 

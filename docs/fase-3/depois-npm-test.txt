@@ -1,0 +1,118 @@
+
+> motor-lab-racing@0.1.0 test
+> node --test test/
+
+✔ cockpit shows the road ahead and the whole steering rim together (5338.073292ms)
+✔ wet asphalt extends braking and sustains more lateral slip (2.088416ms)
+✔ existing dry records and wet records are independent (0.503542ms)
+✔ driver holds a neutral pose at rest (0.760583ms)
+✔ driver turns his helmet toward the corner and braces under braking (0.102166ms)
+✔ imported driver wrists stay straight and hands stay fixed on the rim through full lock (52.3065ms)
+✔ the seated arm stays on the elbow side and reaches both ends of steering travel (1.593417ms)
+✔ throttle and brake drive only their own foot and preserve pedal contact (6.935916ms)
+✔ a Blender-authored garage grip preserves its rest pose and follows steering (5.9565ms)
+✔ wrist twist receives half of the hand rotation relative to its rest pose (4.045542ms)
+⚠ Blender garage gloves enclose the rim without crossing its surface during menu movement (79.554166ms) # Known rig/skinning issue in the garage kart asset (GX-08, docs/audit/GAME-EXPERIENCE-AUDIT.md). Fix in Blender rig or weights, not in frontend code.
+✔ garage grip keeps wrists near neutral, mirrors both hands and keeps palms on the rim (117.428875ms)
+✔ speed is shown in km/h, rounded, always three digits (0.386875ms)
+✔ deltas use a sign, a decimal comma and seconds (0.092959ms)
+✔ status prefers invalid lap, start hint, record notice, lap note, then sector note (0.073959ms)
+✔ writeHud writes each HUD field once, in the documented order (0.832625ms)
+✔ the imported wheels, steering and gloves follow driving input (2.921125ms)
+✔ road material is a PBR node material with dynamic color, roughness, and normal nodes (3.047792ms)
+✔ kart water beading converts standard materials to PBR node materials (1.556084ms)
+✔ Racer holds both sides of the rim with opposed thumbs through full steering travel (80.168166ms)
+✔ armazenamento vazio gera formato v2 vazio e grava a chave nova (1.131708ms)
+✔ uma volta antiga vira recorde e volta na condição certa (0.165375ms)
+✔ recordes antigos das chaves por traçado são copiados, inclusive de traçados fora da lista atual (0.09625ms)
+✔ nenhuma chave antiga é apagada pela migração (0.090875ms)
+✔ dados corrompidos são ignorados sem derrubar o restante (0.077459ms)
+✔ histórico antigo corrompido (JSON inválido ou não é lista) não impede a migração das bests (0.099875ms)
+✔ v2 corrompido vai para cópia de segurança e a migração recomeça das chaves antigas (0.112417ms)
+✔ rodar a migração duas vezes dá o mesmo resultado (0.120958ms)
+✔ uma volta só (0.128833ms)
+✔ o recorde nunca sai por causa do limite de voltas (0.373959ms)
+✔ voltas migradas não são cortadas na migração, só o acréscimo aplica o limite (0.136125ms)
+✔ traçado provisório grava volta, mas nunca recorde (1.004958ms)
+✔ volta seca e volta molhada vão para baldes diferentes (0.180292ms)
+✔ periodo fora da lista vira nulo e tempo inválido não grava nada (0.068291ms)
+✔ normalizes persisted audio gains and clamps out-of-range values (1.035834ms)
+✔ sound configure persists partial updates and settings returns a copy (1.009375ms)
+⚠ one shared audio graph starts menu audio, then ramps it out on race transition (2.087417ms) # Stale: menu music now loops a buffer (src/sound.js:108-117); the procedural 45 ms lookahead this test expects was removed. Rewrite for the buffer path. See FE-03 in docs/audit/FRONTEND-ARCHITECTURE-AUDIT.md.
+✔ new keys use one prefix and never collide with legacy keys (0.421416ms)
+✔ a legacy record is read once and copied to the new key (0.12525ms)
+✔ wet and dry records stay separate, legacy wet key maps to the new wet key (7.6105ms)
+✔ the new key wins over a legacy value (0.102958ms)
+✔ sound settings migrate from the legacy key (2.196458ms)
+✔ missing or throwing storage degrades to null without throwing (10.431709ms)
+✔ surface maps are repeatable, seed dependent and contain separate scalar detail (5.465167ms)
+✔ low frequency surface detail wraps across the edge (0.7515ms)
+✔ uma volta seca e uma volta molhada vão para baldes diferentes, cada uma com o próprio recorde (1.1075ms)
+✔ o cronômetro usa o recorde gravado na condição atual (0.117667ms)
+✔ a full lap records the lap time and the checkpoint splits (0.843875ms)
+✔ later laps report a sector delta against the stored best (0.132334ms)
+✔ a provisional track never records a best lap or splits (0.111125ms)
+✔ normal driving and braking at rest do not create tire effects (0.701458ms)
+✔ hard braking and sideways slip make sound and smoke on asphalt (0.104292ms)
+✔ off-track stress emits dust instead of asphalt smoke (0.058375ms)
+✔ includes every Nova Odessa circuit with the published names (0.669916ms)
+✔ all circuits create a closed playable route with timing gates (52.974166ms)
+✔ official routes keep source lengths without misplaced paddocks or raster previews (30.994125ms)
+✔ the starting grid is staggered in metres before the timing line (0.669708ms)
+✔ sky dome material is not blended into scene fog (0.759208ms)
+✔ procedural atmosphere can build without a photographic sky (0.561542ms)
+✔ nightfall follows one smooth curve, with no steps (0.104167ms)
+✔ floodlight pool never moves a light that is on screen and has the next post lit before the kart arrives (21.216334ms)
+✔ busca ignora maiúsculas e acentos (1.239333ms)
+✔ dentro de cada grupo a ordem é alfabética (0.183958ms)
+✔ ordenar por extensão e por recorde (0.129666ms)
+✔ metragem usa espaço não separável e nunca inventa número (0.056209ms)
+✔ singular e plural das voltas (0.055958ms)
+✔ tempo e diferença com vírgula decimal e sinal (0.089875ms)
+✔ projects the racing line and the finish onto the same map (6.6025ms)
+✔ rejects before creating a renderer when WebGPU is missing (1.223583ms)
+✔ rejects before creating a renderer when no WebGPU adapter is available (0.326917ms)
+✔ disposes and rejects if Three.js initializes a non-WebGPU backend (0.271041ms)
+✔ returns the renderer after a WebGPU backend initializes (0.240666ms)
+ℹ tests 72
+ℹ suites 0
+ℹ pass 70
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 2
+ℹ duration_ms 5522.96
+
+✖ failing tests:
+
+test at test/garage-grip.test.js:8:1
+⚠ Blender garage gloves enclose the rim without crossing its surface during menu movement (79.554166ms) # Known rig/skinning issue in the garage kart asset (GX-08, docs/audit/GAME-EXPERIENCE-AUDIT.md). Fix in Blender rig or weights, not in frontend code.
+  ReferenceError [Error]: document is not defined
+      at steeringBumpMap (file:///Users/samuel.catalano/Projects/samuelcatalano/motor-lab-racing/src/kart-view.js:294:18)
+      at finish (file:///Users/samuel.catalano/Projects/samuelcatalano/motor-lab-racing/src/kart-view.js:323:25)
+      at file:///Users/samuel.catalano/Projects/samuelcatalano/motor-lab-racing/src/kart-view.js:330:9
+      at Mesh.traverse (file:///Users/samuel.catalano/Projects/samuelcatalano/motor-lab-racing/node_modules/three/build/three.core.js:12978:3)
+      at finishImportedSteering (file:///Users/samuel.catalano/Projects/samuelcatalano/motor-lab-racing/src/kart-view.js:317:12)
+      at buildKart (file:///Users/samuel.catalano/Projects/samuelcatalano/motor-lab-racing/src/kart-view.js:444:22)
+      at TestContext.<anonymous> (file:///Users/samuel.catalano/Projects/samuelcatalano/motor-lab-racing/test/garage-grip.test.js:14:37)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+
+test at test/sound.test.js:23:1
+⚠ one shared audio graph starts menu audio, then ramps it out on race transition (2.087417ms) # Stale: menu music now loops a buffer (src/sound.js:108-117); the procedural 45 ms lookahead this test expects was removed. Rewrite for the buffer path. See FE-03 in docs/audit/FRONTEND-ARCHITECTURE-AUDIT.md.
+  AssertionError [ERR_ASSERTION]: schedules a menu music lookahead tick
+  + actual - expected
+  
+  + 'undefined'
+  - 'function'
+  
+      at TestContext.<anonymous> (file:///Users/samuel.catalano/Projects/samuelcatalano/motor-lab-racing/test/sound.test.js:83:12)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'undefined',
+    expected: 'function',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

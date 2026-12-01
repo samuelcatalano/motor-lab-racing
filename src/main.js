@@ -7,7 +7,10 @@ import { times } from './conditions.js';
 import { hudFields, hudStatus, writeHud, lapNote, splitNote } from './ui/hud.js';
 import { makePicker, closeOpenPicker } from './ui/picker.js';
 import { COPY } from './copy.js';
-import { choiceKey, choiceLegacyKeys, readStored, writeStored, readHistory, appendHistory } from './storage.js';
+import { choiceKey, choiceLegacyKeys, readStored, writeStored } from './storage.js';
+import { loadRecords, persistLap, bestOf, countOf, lapsOf } from './records.js';
+import { formatLapTime, formatDelta, pluralVoltas } from './track-list.js';
+import { createTrackSelector } from './ui/track-selector.js';
 
 const get = id => document.getElementById(id);
 const routeParams = new URLSearchParams(location.search);
@@ -54,83 +57,52 @@ function syncPreGridConditions(nextWet = wet, nextHour = hour) {
 }
 syncPreGridConditions();
 let conditionsBusy = true;
-const trackControl = get('track-select');
-const trackOptions = get('track-options');
-const trackSearch = get('track-search');
-const normalizeText = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-function trackOption(item) {
-  const option = document.createElement('button');
-  option.type = 'button';
-  option.setAttribute('role', 'option');
-  option.dataset.value = item.id;
-  option.dataset.label = item.name;
-  option.dataset.search = normalizeText(item.name);
-  option.setAttribute('aria-selected', String(item.id === definition.id));
-  option.tabIndex = -1;
-  const name = document.createElement('span');
-  name.textContent = item.name;
-  if (item.approximate) {
-    const badge = document.createElement('em');
-    badge.className = 'badge';
-    badge.textContent = COPY.badgeProvisional;
-    name.append(' ', badge);
+// Cartão do traçado (botão que abre o seletor visual). Os minimapas são gerados uma vez por traçado e reutilizados.
+const trackControl = get('track-card');
+let recordsCache = null;
+const recordStore = () => (recordsCache ??= loadRecords(storage));
+const conditionName = () => (wet ? 'wet' : 'dry');
+const mapCache = new Map();
+function mapOf(definition) {
+  let entry = mapCache.get(definition.id);
+  if (!entry) {
+    const built = makeTrack(definition);
+    const map = makeTrackMap(built);
+    entry = {path: map.path, finish: map.project(built.checkpoints[0].point), length: built.length};
+    mapCache.set(definition.id, entry);
   }
-  const detail = document.createElement('small');
-  detail.textContent = item.source
-    ? item.referenceLength ? 'Nova Odessa - ' + item.referenceLength + ' m' : 'Nova Odessa - metragem não publicada'
-    : item.referenceLength ? item.referenceLength + ' m' : COPY.groupOriginal;
-  option.append(name, detail);
-  return option;
+  return entry;
 }
+const trackSelector = createTrackSelector({
+  card: trackControl,
+  dialog: get('track-dialog'),
+  list: get('track-list'),
+  search: get('track-search'),
+  sort: get('track-sort'),
+  empty: get('track-empty'),
+  storage,
+  tracks,
+  mapOf,
+  recordStore,
+  conditionName,
+  onChoose: definition => updateTrackSelection(definition),
+});
+// Aquece o cache dos minimapas em tarefas ociosas, um traçado por vez, para que abrir o seletor não custe um quadro só.
 {
-  const groupOf = item => item.source ? 'venue' : 'original';
-  const labels = {original: COPY.groupOriginal, venue: COPY.groupVenue};
-  const groups = ['original', 'venue'].filter(group => tracks.some(item => groupOf(item) === group));
-  const nodes = [];
-  for (const group of groups) {
-    if (groups.length > 1) {
-      const header = document.createElement('p');
-      header.className = 'option-group';
-      header.setAttribute('role', 'presentation');
-      header.textContent = labels[group];
-      nodes.push(header);
-    }
-    for (const item of tracks.filter(entry => groupOf(entry) === group)) nodes.push(trackOption(item));
-  }
-  trackOptions.replaceChildren(...nodes);
+  const later = window.requestIdleCallback ?? (callback => setTimeout(callback, 16));
+  const pending = [...tracks];
+  const warm = () => {
+    const next = pending.shift();
+    if (next) mapOf(next);
+    if (pending.length) later(warm);
+  };
+  later(warm);
 }
-trackSearch.placeholder = COPY.searchTrack;
-trackSearch.hidden = tracks.length <= 12;
-trackSearch.addEventListener('keydown', event => {
-  if (event.key === 'Escape') {
-    event.preventDefault();
-    event.stopPropagation();
-    closeOpenPicker(true);
-  }
-});
-trackSearch.addEventListener('input', () => {
-  const term = normalizeText(trackSearch.value.trim());
-  for (const option of trackOptions.querySelectorAll('[role="option"]')) {
-    option.hidden = Boolean(term) && !option.dataset.search.includes(term);
-  }
-  for (const header of trackOptions.querySelectorAll('.option-group')) {
-    let next = header.nextElementSibling;
-    let visible = false;
-    while (next && next.getAttribute('role') === 'option') {
-      if (!next.hidden) visible = true;
-      next = next.nextElementSibling;
-    }
-    header.hidden = !visible;
-  }
-});
-const trackPicker = makePicker(trackControl);
 const weatherPicker = makePicker(weatherControl), hourPicker = makePicker(hourControl);
 function syncPickers() {
   weatherPicker.set(wet ? 'rain' : 'clear');
   hourPicker.set(hour);
-  trackPicker.set(selectedDefinition.id);
-}
-syncPickers();
+}syncPickers();
 let kart = spawn(track), camera = 0, time = 0, accumulator = 0;
 let state = 'menu', previous = 0, snap = true;
 const down = new Set();
@@ -176,20 +148,92 @@ function closeGarage() {
   preview?.dispose();
 }
 
-const format = value => {
-  if (value === null || value === 0) return '—';
-  const ms = Math.max(0, Math.floor(value * 1000));
-  return String(Math.floor(ms / 60000)).padStart(2, '0') + ':'
-    + String(Math.floor(ms / 1000) % 60).padStart(2, '0') + '.'
-    + String(ms % 1000).padStart(3, '0');
-};
-function setRecord(value) {
-  get('menu-best').dataset.kind = /^\d/.test(value) ? 'time' : 'note';
-  setText('menu-best', value);
-  setText('record-label', wet ? COPY.recordLabelWet : COPY.recordLabel);
+const format = formatLapTime;
+// Painel de recorde na garagem: diz a que traçado e condição se refere, a última volta, a meta e o número de voltas.
+let pendingNewRecord = false;
+function renderRecordPanel() {
+  const store = recordStore();
+  const id = selectedDefinition.id;
+  const condition = conditionName();
+  const label = wet ? COPY.conditionWet : COPY.conditionDry;
+  setText('record-title', 'Recorde · ' + selectedDefinition.name + ' · ' + label);
+  const best = bestOf(store, id, condition);
+  const lastLap = lapsOf(store, id, condition)[0] ?? null;
+  const count = countOf(store, id, condition);
+  const lastEl = get('record-last'), goalEl = get('record-goal');
+  get('record-panel').classList.toggle('is-empty', true);
+  if (selectedTrack.approximate) {
+    setText('menu-best', COPY.provisionalRecord);
+    setText('history-count', '');
+    setHidden(lastEl, true);
+    setHidden(goalEl, true);
+    setHidden(get('record-evolution'), true);
+    return;
+  }
+  get('record-panel').classList.toggle('is-empty', !best);
+  if (!best) {
+    setText('menu-best', wet ? COPY.emptyWet : COPY.emptyDry);
+    setHidden(lastEl, true);
+    setHidden(goalEl, true);
+  } else {
+    setText('menu-best', format(best.time));
+    if (lastLap) {
+      setText('record-last', COPY.lastLap + ' ' + format(lastLap.time) + ' · ' + formatDelta(lastLap.time - best.time));
+      setHidden(lastEl, false);
+      const gap = lastLap.time - best.time;
+      setText('record-goal', gap > 0
+        ? COPY.goalGap(formatDelta(gap).replace(/^\+/, ''), format(best.time))
+        : COPY.goalReached);
+    } else {
+      setHidden(lastEl, true);
+      setText('record-goal', COPY.goalGap('', format(best.time)));
+    }
+    setHidden(goalEl, false);
+  }
+  setText('history-count', pluralVoltas(count) + ' ' + COPY.lapsRecordedHere);
+  renderEvolution(lapsOf(store, id, condition));
   setText('conditions-effect', wet ? COPY.effectWet : COPY.effectDry);
-  const laps = readHistory(storage).length;
-  setText('history-count', laps ? laps + ' ' + COPY.historyCount : '');
+}
+function setHidden(element, hidden) {
+  if (element.hidden !== hidden) element.hidden = hidden;
+}
+// Evolução das últimas voltas da condição, desenhada a partir dos tempos gravados (mais antiga à esquerda).
+function renderEvolution(laps) {
+  const box = get('record-evolution');
+  const times = laps.slice(0, 10).map(lap => lap.time).reverse();
+  if (times.length < 2) {
+    box.replaceChildren();
+    setHidden(box, true);
+    return;
+  }
+  const min = Math.min(...times), max = Math.max(...times);
+  const span = max - min || 1;
+  const points = times.map((time, i) => (i / (times.length - 1) * 240).toFixed(1) + ',' + (6 + (time - min) / span * 36).toFixed(1));
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 240 48');
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', COPY.evolutionLabel + ': ' + times.map(format).join(', '));
+  const line = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+  line.setAttribute('points', points.join(' '));
+  line.setAttribute('fill', 'none');
+  line.setAttribute('stroke', 'currentColor');
+  line.setAttribute('stroke-width', '2');
+  line.setAttribute('stroke-linejoin', 'round');
+  svg.append(line);
+  const caption = document.createElement('p');
+  caption.className = 'record-evolution-caption';
+  caption.textContent = COPY.evolutionLabel;
+  box.replaceChildren(caption, svg);
+  setHidden(box, false);
+}
+// Ao voltar à garagem depois de um recorde, destaca o tempo novo por um momento (respeita reduced-motion no CSS).
+function celebrateNewRecord() {
+  if (!pendingNewRecord) return;
+  pendingNewRecord = false;
+  const panel = get('record-panel');
+  panel.classList.remove('is-new-record');
+  void panel.offsetWidth;
+  panel.classList.add('is-new-record');
 }
 function setText(id, value) {
   const element = get(id);
@@ -208,8 +252,8 @@ function applyConditions() {
   garage?.setConditions(hour, wet);
   syncPreGridConditions();
   setText('conditions-hud', periodNames[hour] + ' · ' + (wet ? 'Chuva' : 'Céu aberto'));
-  const selectedBest = makeTimer(selectedTrack, storage, wet).best;
-  setRecord(selectedTrack.approximate ? COPY.provisionalRecord : selectedBest ? format(selectedBest) : COPY.noRecord);
+  renderRecordPanel();
+  trackSelector.refresh();
   snap = true;
 }
 function rememberConditions() {
@@ -370,6 +414,7 @@ function mode(next) {
   touch.clear();
   accumulator = 0;
   get('menu').hidden = playing;
+  if (!playing) celebrateNewRecord();
   hud.hidden = !playing;
   get('pause').hidden = !playing;
   get('camera').hidden = !playing;
@@ -380,7 +425,7 @@ function mode(next) {
     sound.playUiCue('pause');
     setText('mode', 'Pausado');
     get('start').querySelector('.primary-label').textContent = 'Voltar à pista';
-    setRecord(timer.best ? format(timer.best) : COPY.noRecord);
+    renderRecordPanel();
     get('start').focus();
   } else if (playing) {
     get('scene').focus({preventScroll:true});
@@ -524,45 +569,15 @@ const ctx = map.getContext('2d');
 let trackMap = makeTrackMap(track);
 let route = new Path2D(trackMap.path);
 let finish = trackMap.project(track.checkpoints[0].point);
-const menuRoute = get('menu-route');
-const menuFinish = get('menu-finish');
+// Troca de traçado: o cartão e o painel de recorde seguem o traçado escolhido. A escolha é gravada ao sair do seletor.
 function updateTrackSelection(nextDefinition, persist = true) {
   selectedDefinition = nextDefinition;
   selectedTrack = makeTrack(nextDefinition);
-  trackPicker.set(nextDefinition.id);
-  setText('summary', nextDefinition.approximate
-    ? 'Traçado provisório de Nova Odessa · metragem não publicada'
-    : nextDefinition.referenceLength
-      ? 'Contra o relógio · Nova Odessa - ' + Math.round(selectedTrack.length) + ' m · sentido horário'
-      : 'Contra o relógio · ' + Math.round(selectedTrack.length) + ' m de circuito · sessão solo');
-  const best = makeTimer(selectedTrack, storage, wet).best;
-  setRecord(selectedTrack.approximate ? COPY.provisionalRecord : best ? format(best) : COPY.noRecord);
-  const selectedMap = makeTrackMap(selectedTrack);
-  const selectedFinish = selectedMap.project(selectedTrack.checkpoints[0].point);
-  menuRoute.setAttribute('d', selectedMap.path);
-  menuFinish.setAttribute('cx', selectedFinish.x);
-  menuFinish.setAttribute('cy', selectedFinish.y);
-  get('menu-map').setAttribute('aria-label', 'Traçado do circuito ' + nextDefinition.name);
+  trackSelector.setSelected(nextDefinition);
+  renderRecordPanel();
   if (persist) saveChoice('track', nextDefinition.id);
 }
-trackControl.addEventListener('change', () => {
-  const next = tracks.find(item => item.id === trackControl.value);
-  if (next) updateTrackSelection(next);
-});
 updateTrackSelection(selectedDefinition, false);
-// O mapa fica centralizado na altura do seletor de traçado. O CSS não alcança o seletor (ele está dentro do bloco
-// de texto), então mede e ajusta a margem; roda de novo quando o bloco muda de tamanho.
-const menuMap = get('menu-map');
-function alignMenuMap() {
-  menuMap.style.marginTop = '0px';
-  const select = trackControl.getBoundingClientRect(), map = menuMap.getBoundingClientRect();
-  menuMap.style.marginTop = Math.max(0, select.top + select.height / 2 - (map.top + map.height / 2)) + 'px';
-}
-const observer = new ResizeObserver(alignMenuMap);
-observer.observe(trackControl);
-observer.observe(menuMap);
-window.addEventListener('resize', alignMenuMap);
-alignMenuMap();
 let seenLast = 0, bestBeforeLap = 0, lapNoteAt = null, lapNoteDelta = null, lapSpeeds = [], lastLapSpeeds = null;
 function renderLapChart() {
   const chart = get('lap-chart');
@@ -588,7 +603,10 @@ function trackLapEvents() {
       lapNoteAt = time;
       lapNoteDelta = bestBeforeLap > 0 ? timer.last - bestBeforeLap : null;
       lastLapSpeeds = lapSpeeds.slice();
-      appendHistory(storage, {track: track.id, wet, time: Number(timer.last.toFixed(3)), at: Date.now()});
+      const saved = persistLap(storage, {track: track.id, wet, period: hour, time: timer.last, at: Date.now(), provisional: Boolean(track.approximate)});
+      recordsCache = saved.store;
+      if (saved.newBest) pendingNewRecord = true;
+      renderRecordPanel();
       renderLapChart();
     }
     lapSpeeds = [];
@@ -706,7 +724,7 @@ async function startGame({inPlace = false} = {}) {
       return false;
     }
     closeGarage();
-    setText('summary', COPY.sceneInterrupted);
+    setText('track-meta', COPY.sceneInterrupted);
     get('reload').hidden = false;
     preGridRoot.dataset.error = 'true';
     get('error-help').hidden = false;

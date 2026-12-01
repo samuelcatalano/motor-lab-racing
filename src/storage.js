@@ -47,32 +47,7 @@ export function choiceLegacyKeys(name) {
   return ['mlr.' + name];
 }
 
-// Melhor volta por traçado e clima (molhado ou não).
-export function bestKey(trackId, wet = false) {
-  return STORAGE_PREFIX + 'best.' + trackId + (wet ? '.wet' : '');
-}
-export function bestLegacyKeys(trackId, wet = false) {
-  return ['motor-lab:best:' + trackId + (wet ? ':wet' : '')];
-}
-
-// Histórico de voltas válidas neste aparelho (6.5). Guarda até 60 entradas, da mais recente para a mais antiga.
-export const HISTORY_LIMIT = 60;
-export function historyKey() {
-  return STORAGE_PREFIX + 'history';
-}
-export function readHistory(storage) {
-  try {
-    const parsed = JSON.parse(readStored(storage, historyKey(), []) ?? '[]');
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-export function appendHistory(storage, entry) {
-  const entries = [entry, ...readHistory(storage)].slice(0, HISTORY_LIMIT);
-  writeStored(storage, historyKey(), JSON.stringify(entries));
-  return entries;
-}
+// Recordes e voltas (traçado × clima) ficam em records.js. Aqui sobram só os tempos de checkpoint
 
 // Tempos de checkpoint da melhor volta (6.2), por traçado e clima.
 export function splitsKey(trackId, wet = false) {

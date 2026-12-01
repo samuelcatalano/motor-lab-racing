@@ -135,8 +135,6 @@ main[data-pre-grid][data-loading="true"] .circuit-card {
 .circuit-copy { display: grid; gap: 5px; min-width: 0; }
 .circuit-card.picker-open { position: relative; z-index: var(--z-picker); }
 [data-pre-grid] .circuit-card strong { font-size: var(--text-lg); letter-spacing: .015em; }
-[data-pre-grid] #summary { max-width: 30ch; font-size: var(--text-2xs); }
-.track-picker { width: min(100%, 330px); }
 /* The personal record lives inside the circuit card now, one reading group instead of a separate row. */
 [data-pre-grid] .circuit-copy .record { width: auto; margin: 6px 0 0; padding: 0; gap: 12px; align-items: baseline; justify-content: space-between; }
 .menu-map { flex: 0 0 140px; width: 140px; height: 82px; overflow: visible; color: var(--c-ffd433); }
@@ -646,10 +644,7 @@ main[data-pre-grid][data-error="true"] #menu #start {
 .brand-mark { width: 22px; height: 14px; display: inline-block; vertical-align: middle; margin-right: 2px; }
 
 /* Fase 3: seletor de traçados com grupos, busca, selo de provisório e glifo de cada traçado. */
-.track-search:not([hidden]) { display: block; width: 100%; margin: 0 0 8px; padding: 10px 12px; background: var(--surface-panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius-md); font: 500 var(--text-xs)/1.2 var(--digits); }
-.picker:not(.is-open) .track-search { display: none; }
-.option-group { margin: 10px 0 4px; font: 700 var(--text-2xs)/1 var(--digits); color: var(--text-soft); letter-spacing: .04em; }
-.option-group[hidden], .picker-options > button[hidden] { display: none; }
+.picker-options > button[hidden] { display: none; }
 .badge { display: inline-block; margin-left: 6px; padding: 2px 6px; border: 1px solid var(--line); border-radius: var(--radius-sm); font: 600 var(--text-2xs)/1.2 var(--digits); color: var(--text-soft); text-transform: none; }
 
 /* Fase 3: efeito do clima, histórico e gráfico da última volta. */
@@ -691,10 +686,9 @@ main[data-mode="pause"] #menu .conditions-effect { display: none; }
 [data-pre-grid] .record { padding: 10px 12px; }
 [data-pre-grid] .record strong { font-family: "Avenir Next", Avenir, sans-serif; font-size: var(--text-xs); letter-spacing: .01em; text-transform: none; }
 [data-pre-grid] .conditions-effect { grid-column: 1 / -1; margin: 0; }
-[data-pre-grid] .track-options { max-height: min(46vh, 340px); overflow-y: auto; }
 .timing > div { padding: 12px 14px; }
 ::selection { background: var(--accent); color: var(--ink); }
-.track-options, .picker-options { scrollbar-color: var(--line) transparent; }
+.picker-options { scrollbar-color: var(--line) transparent; }
 
 main[data-pre-grid] .objective { grid-area: objective; }
 [data-pre-grid] .circuit-copy .record .label { font-family: "Avenir Next", Avenir, sans-serif; }

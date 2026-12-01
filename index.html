@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="/src/tokens.css">
   <link rel="stylesheet" href="/src/style.css">
   <link rel="stylesheet" href="/src/menu.css">
+  <link rel="stylesheet" href="/src/track-selector.css">
   <title>Motor Lab Racing · Contra o relógio</title>
 </head>
 <body>
@@ -61,28 +62,30 @@
         <p class="eyebrow" id="mode">Contra o relógio</p>
         <h1 id="title"><span class="race-title" translate="no">Motor Lab <em>Racing</em></span><span class="garage-title">Garagem</span></h1>
         <p class="objective">Dê a volta mais rápida no traçado. Cruze a linha para começar o cronômetro.</p>
-        <div class="record"><span class="label" id="record-label">Recorde pessoal</span><strong id="menu-best">Sem volta registrada</strong></div>
-        <div class="circuit-card">
-          <div class="circuit-copy">
-            <div class="picker track-picker" data-picker="track">
-              <span class="label" id="track-label">Selecionar traçado</span>
-              <button id="track-select" class="picker-trigger" type="button" value="vale-do-cedro-v1" aria-labelledby="track-label track-value" aria-haspopup="listbox" aria-expanded="false" aria-controls="track-options" disabled>
-                <span class="picker-value" id="track-value">Vale do Cedro</span><span class="picker-arrow" aria-hidden="true"></span>
-              </button>
-              <input id="track-search" class="track-search" type="search" aria-label="Buscar traçado" hidden>
-              <div class="picker-options track-options" id="track-options" role="listbox" aria-labelledby="track-label" hidden>
-                <button type="button" role="option" data-value="vale-do-cedro-v1" data-label="Vale do Cedro" aria-selected="true" tabindex="-1"><span>Vale do Cedro</span><small>Traçado original</small></button>
-              </div>
-            </div>
-            <span id="summary">Carregando circuito…</span>
-            <p id="history-count" class="history-count"></p>
-            <figure id="lap-chart" class="lap-chart" hidden><svg viewBox="0 0 240 48" role="img" aria-label="Velocidade ao longo da última volta"><polyline id="lap-chart-line" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><figcaption id="lap-chart-caption"></figcaption></figure>
-          </div>
-          <svg id="menu-map" class="menu-map" viewBox="0 0 256 151" role="img" aria-label="Traçado do circuito Vale do Cedro">
+        <button id="track-card" class="track-card" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="track-dialog" disabled>
+          <svg id="menu-map" class="track-card-map" viewBox="0 0 256 151" aria-hidden="true" focusable="false">
             <path id="menu-route" fill="none" stroke="currentColor" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"></path>
             <circle id="menu-finish" r="5" fill="currentColor"></circle>
           </svg>
-        </div>
+          <span class="track-card-copy">
+            <span class="label">Traçado</span>
+            <strong id="track-name">Carregando circuito…</strong>
+            <span id="track-meta" class="track-card-meta"></span>
+            <span id="track-card-record" class="track-card-record"></span>
+          </span>
+        </button>
+        <section id="record-panel" class="record-panel" aria-labelledby="record-title">
+          <h2 id="record-title" class="record-title">Recorde</h2>
+          <p id="menu-best" class="record-best">Sem volta registrada</p>
+          <p id="record-last" class="record-last" hidden></p>
+          <p id="record-goal" class="record-goal" hidden></p>
+          <details id="record-details" class="record-details">
+            <summary>Detalhes da condição</summary>
+            <p id="history-count" class="history-count"></p>
+            <div id="record-evolution" class="record-evolution" hidden></div>
+            <figure id="lap-chart" class="lap-chart" hidden><svg viewBox="0 0 240 48" role="img" aria-label="Velocidade ao longo da última volta"><polyline id="lap-chart-line" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><figcaption id="lap-chart-caption"></figcaption></figure>
+          </details>
+        </section>
         <div id="loading-status" class="loading-status" role="status" aria-live="polite" aria-atomic="false">
           <div class="loading-flow">
             <div id="start-light-tower" class="start-light-tower" role="img" aria-label="WebGPU aguardando; kart e piloto aguardando; pista aguardando">
@@ -172,11 +175,34 @@
       </div>
     </section>
   </main>
+  <dialog id="track-dialog" class="track-dialog" aria-labelledby="track-dialog-title">
+    <div class="track-dialog-body">
+      <header class="track-dialog-head">
+        <h2 id="track-dialog-title">Escolher traçado</h2>
+        <button id="track-dialog-close" class="track-dialog-close" type="button" aria-label="Fechar seletor de traçados">Fechar</button>
+      </header>
+      <div class="track-dialog-tools">
+        <input id="track-search" class="track-search" type="search" aria-label="Buscar traçado" placeholder="Buscar traçado" autocomplete="off">
+        <label class="track-sort"><span>Ordenar</span>
+          <select id="track-sort">
+            <option value="name">Alfabética</option>
+            <option value="length">Extensão</option>
+            <option value="record">Recorde</option>
+          </select>
+        </label>
+      </div>
+      <p class="track-dialog-hint">Setas movem, Enter escolhe, Shift+Enter favorita, Esc fecha. Digite para buscar.</p>
+      <div class="track-dialog-scroll">
+        <div id="track-list" class="track-list" role="listbox" aria-label="Traçados"></div>
+        <p id="track-empty" class="track-empty" hidden></p>
+      </div>
+    </div>
+  </dialog>
   <script>
     document.getElementById('reload').addEventListener('click', () => location.reload());
     addEventListener('error', event => {
       if (!(event.target instanceof HTMLScriptElement) || event.target.type !== 'module') return;
-      document.getElementById('summary').textContent = 'O jogo não carregou. Recarregue para tentar novamente.';
+      document.getElementById('track-meta').textContent = 'O jogo não carregou. Recarregue para tentar novamente.';
       document.getElementById('reload').hidden = false;
     }, true);
   </script>

@@ -24,8 +24,15 @@ test('wet asphalt extends braking and sustains more lateral slip', () => {
 });
 
 test('existing dry records and wet records are independent', () => {
-  const storage = new Map([['motor-lab:best:circuit','31.4'], ['motor-lab:best:circuit:wet','38.6']]);
+  // Armazenamento com a mesma interface do localStorage (length e key são usados pela migração).
+  const map = new Map([['motor-lab:best:circuit','31.4'], ['motor-lab:best:circuit:wet','38.6']]);
+  const storage = {
+    getItem: key => map.get(key) ?? null,
+    setItem: (key, value) => { map.set(key, String(value)); },
+    get length() { return map.size; },
+    key: index => [...map.keys()][index] ?? null,
+  };
   const track = {id:'circuit'};
-  assert.equal(makeTimer(track, {getItem:key => storage.get(key)}).best, 31.4);
-  assert.equal(makeTimer(track, {getItem:key => storage.get(key)}, true).best, 38.6);
+  assert.equal(makeTimer(track, storage).best, 31.4);
+  assert.equal(makeTimer(track, storage, true).best, 38.6);
 });

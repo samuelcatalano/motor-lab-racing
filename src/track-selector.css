@@ -1,0 +1,289 @@
+/* Seletor visual de traçados (Fase 3): cartão na garagem, painel de recorde e diálogo com a grade.
+   Cores e tipografia vêm de tokens.css. Fundos sólidos no diálogo: o contraste não depende da cena 3D. */
+
+/* Cartão do traçado selecionado */
+.track-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  min-height: 102px;
+  margin: 0 0 18px;
+  padding: 12px 0;
+  border: 0;
+  border-block: 1px solid var(--c-e0e7d83b);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.track-card:disabled { cursor: default; opacity: .6; }
+.track-card-map {
+  flex: 0 0 104px;
+  width: 104px;
+  height: 62px;
+  overflow: visible;
+  color: var(--accent);
+}
+.track-card-copy { display: grid; gap: 4px; min-width: 0; }
+.track-card-copy strong {
+  color: var(--text-strong);
+  font: 700 var(--text-lg)/1.1 "Avenir Next", Avenir, sans-serif;
+  letter-spacing: .015em;
+  overflow-wrap: anywhere;
+}
+.track-card-meta,
+.track-card-record {
+  color: var(--text-soft);
+  font: 600 var(--text-2xs)/1.3 var(--digits);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Painel de recorde: fica abaixo do cartão, diz a que traçado e condição se refere */
+.record-panel { display: grid; gap: 6px; margin: 0 0 17px; }
+.record-title {
+  margin: 0;
+  color: var(--text-soft);
+  font: 700 var(--text-2xs)/1.2 var(--digits);
+  letter-spacing: .14em;
+  text-transform: uppercase;
+}
+/* Prefixo de página e id: vence a regra antiga de #menu-best em menu.css, que dimensiona o recorde por id. */
+main[data-pre-grid] #record-panel .record-best {
+  margin: 0;
+  color: var(--accent);
+  font: 700 clamp(40px, 3.4vw, 56px)/1 var(--digits);
+  letter-spacing: .01em;
+  font-variant-numeric: tabular-nums;
+  text-transform: none;
+  transform-origin: left center;
+}
+.record-last {
+  margin: 0;
+  color: var(--text);
+  font: 600 var(--text-xs)/1.3 var(--digits);
+  font-variant-numeric: tabular-nums;
+}
+.record-goal {
+  margin: 0;
+  color: var(--text-soft);
+  font: 500 var(--text-xs)/1.4 "Avenir Next", Avenir, sans-serif;
+}
+.history-count {
+  margin: 0;
+  color: var(--text-soft);
+  font: 600 var(--text-2xs)/1.2 var(--digits);
+}
+.record-details { margin-top: 4px; }
+.record-details summary {
+  display: inline-block;
+  color: var(--text-soft);
+  font: 600 var(--text-2xs)/1.2 var(--digits);
+  cursor: pointer;
+}
+.record-details[open] summary { margin-bottom: 8px; }
+.record-details > :not(summary) { margin-top: 8px; }
+.record-evolution { color: var(--status-ok); }
+.record-evolution svg { display: block; width: 100%; height: auto; }
+.record-evolution-caption {
+  margin: 0 0 4px;
+  color: var(--text-soft);
+  font: 600 var(--text-2xs)/1.2 var(--digits);
+}
+
+/* Novo recorde: um pulso curto no tempo ao voltar à garagem */
+main[data-pre-grid] #record-panel.is-empty .record-best {
+  color: var(--text);
+  font: 600 var(--text-sm)/1.4 "Avenir Next", Avenir, sans-serif;
+  letter-spacing: 0;
+}
+.record-panel.is-new-record .record-best {
+  animation: record-flash 900ms ease-out 1;
+}
+@keyframes record-flash {
+  0% { color: var(--accent); transform: scale(1.06); }
+  100% { color: var(--text-strong); transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .record-panel.is-new-record .record-best { animation: none; color: var(--accent); }
+}
+
+/* Diálogo do seletor: sobre a cena, dentro da própria área (rola por dentro) */
+.track-dialog {
+  width: min(94vw, 980px);
+  max-width: none;
+  max-height: min(88dvh, 880px);
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--c-d6dfcf46);
+  border-radius: var(--radius-lg);
+  background: var(--surface-panel);
+  color: var(--text);
+  box-shadow: 0 24px 60px rgb(0 0 0 / .55);
+}
+.track-dialog[open] { display: flex; flex-direction: column; }
+.track-dialog::backdrop { background: rgb(4 9 8 / .72); }
+.track-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  max-height: min(88dvh, 880px);
+  padding: 18px 20px 16px;
+  box-sizing: border-box;
+}
+.track-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.track-dialog-head h2 {
+  margin: 0;
+  color: var(--text-strong);
+  font: 700 var(--text-lg)/1.1 "Avenir Next", Avenir, sans-serif;
+}
+.track-dialog-close {
+  min-height: 40px;
+  padding: 0 16px;
+  border: 1px solid var(--c-d6dfcf46);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text);
+  font: 700 var(--text-2xs)/1 var(--digits);
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.track-dialog-tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: end;
+}
+.track-dialog .track-search {
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 10px 12px;
+  box-sizing: border-box;
+  border: 1px solid var(--c-d6dfcf46);
+  border-radius: var(--radius-md);
+  background: var(--c-0a1512);
+  color: var(--text-strong);
+  font: 500 var(--text-sm)/1.2 var(--digits);
+}
+.track-dialog .track-search::placeholder { color: var(--text-soft); opacity: 1; }
+.track-sort {
+  display: grid;
+  gap: 4px;
+  color: var(--text-soft);
+  font: 600 var(--text-2xs)/1.2 var(--digits);
+}
+.track-sort select {
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--c-d6dfcf46);
+  border-radius: var(--radius-md);
+  background: var(--c-0a1512);
+  color: var(--text-strong);
+  font: 600 var(--text-xs)/1 var(--digits);
+}
+.track-dialog-hint {
+  margin: 0;
+  color: var(--text-soft);
+  font: 500 var(--text-2xs)/1.4 var(--digits);
+}
+.track-dialog-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 2px 6px 6px 0;
+}
+.track-group { display: grid; gap: 8px; margin: 0 0 16px; }
+.track-group-title {
+  margin: 0;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--c-e0e7d83b);
+  color: var(--text-soft);
+  font: 700 var(--text-2xs)/1.2 var(--digits);
+  letter-spacing: .14em;
+  text-transform: uppercase;
+}
+.track-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+}
+.track-option {
+  position: relative;
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+  min-height: 96px;
+  padding: 10px 30px 10px 10px;
+  border: 1px solid var(--c-d6dfcf30);
+  border-radius: var(--radius-md);
+  background: var(--c-0a1512);
+  color: var(--text);
+  cursor: pointer;
+}
+.track-option:hover { border-color: var(--c-ffd43380); }
+.track-option[aria-selected="true"] {
+  border-color: var(--accent);
+  background: var(--c-131f30);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.track-option-map {
+  width: 72px;
+  height: 44px;
+  overflow: visible;
+  color: var(--text-soft);
+}
+.track-option[aria-selected="true"] .track-option-map { color: var(--accent); }
+.track-option-copy { display: grid; gap: 3px; min-width: 0; }
+.track-option-name {
+  color: var(--text-strong);
+  font: 700 var(--text-sm)/1.15 "Avenir Next", Avenir, sans-serif;
+  overflow-wrap: anywhere;
+}
+.track-option-meta {
+  color: var(--text-soft);
+  font: 600 var(--text-2xs)/1.2 var(--digits);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.track-option-record {
+  color: var(--text);
+  font: 600 var(--text-2xs)/1.3 var(--digits);
+}
+.track-option-fav {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  color: var(--text-soft);
+  font-size: 1.1rem;
+  line-height: 1;
+}
+.track-option-fav[data-on="true"] { color: var(--accent); }
+.track-empty {
+  margin: 0;
+  padding: 18px 0;
+  color: var(--text);
+  font: 600 var(--text-xs)/1.4 "Avenir Next", Avenir, sans-serif;
+}
+.track-dialog .track-option:focus-visible,
+.track-dialog .track-search:focus-visible,
+.track-dialog .track-sort select:focus-visible,
+.track-dialog-close:focus-visible,
+.track-card:focus-visible,
+.record-details summary:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+
+@media (max-width: 640px) {
+  .track-dialog { width: 100vw; height: 100dvh; max-height: none; border-radius: 0; }
+  .track-dialog-body { max-height: 100dvh; }
+  .track-dialog-tools { grid-template-columns: 1fr; }
+  .track-grid { grid-template-columns: 1fr; }
+}

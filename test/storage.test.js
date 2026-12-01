@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readStored, writeStored, choiceKey, bestKey, bestLegacyKeys, soundKey, SOUND_LEGACY_KEYS, STORAGE_PREFIX } from '../src/storage.js';
+import { readStored, writeStored, choiceKey, soundKey, SOUND_LEGACY_KEYS, STORAGE_PREFIX } from '../src/storage.js';
+
+// Chaves de recorde antigas (o armazenamento de recordes agora é records.js; aqui só se testa a cópia genérica).
+const bestKey = (trackId, wet = false) => STORAGE_PREFIX + 'best.' + trackId + (wet ? '.wet' : '');
+const bestLegacyKeys = (trackId, wet = false) => ['motor-lab:best:' + trackId + (wet ? ':wet' : '')];
 
 function memory(initial = {}) {
   const data = new Map(Object.entries(initial));

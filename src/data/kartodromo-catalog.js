@@ -17,7 +17,7 @@ export const kartodromoCatalog = [
   },
   {
     "id": "kno-vestappen",
-    "name": "Vestappen",
+    "name": "Verstappen",
     "referenceLength": 1040,
     "approximate": false,
     "source": "https://kartodromonovaodessa.com.br/wp-content/uploads/2024/02/VESTAPPEN.webp"
@@ -66,7 +66,7 @@ export const kartodromoCatalog = [
   },
   {
     "id": "kno-donnington-park",
-    "name": "Donnington Park",
+    "name": "Donington Park",
     "referenceLength": 920,
     "approximate": false,
     "source": "https://kartodromonovaodessa.com.br/wp-content/uploads/2024/02/DONNINGTON-PARK.webp"
@@ -115,7 +115,7 @@ export const kartodromoCatalog = [
   },
   {
     "id": "kno-russel",
-    "name": "Russel",
+    "name": "Russell",
     "referenceLength": 1050,
     "approximate": false,
     "source": "https://kartodromonovaodessa.com.br/wp-content/uploads/2024/02/RUSSEL.webp"

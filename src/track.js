@@ -1,6 +1,7 @@
 import * as T from 'three/webgpu';
 import {kartodromoTracks} from './kartodromo-tracks.js';
-import {bestKey, bestLegacyKeys, readStored, writeStored, splitsKey} from './storage.js';
+import {readStored, writeStored, splitsKey} from './storage.js';
+import {loadRecords, bestOf, conditionOf} from './records.js';
 
 // Tempos de checkpoint gravados com a melhor volta. Valor inválido vira lista vazia.
 function readSplits(storage, trackId, wet) {
@@ -136,10 +137,8 @@ export function makeTrackMap(track) {
 }
 
 export function makeTimer(track, storage, wet = false) {
-  const key = bestKey(track.id, wet);
-  let best;
-  best = Number(readStored(storage, key, bestLegacyKeys(track.id, wet)));
-  if (!Number.isFinite(best) || best <= 0) best = 0;
+  // O recorde vem do armazenamento de recordes (traçado × clima). Quem grava a volta é o jogo, em persistLap.
+  let best = bestOf(loadRecords(storage), track.id, conditionOf(wet))?.time ?? 0;
   let start = null, next = 0, last = 0, record = false, invalid = false;
   let lapSplits = [], lastSplit = null, bestSplits = readSplits(storage, track.id, wet);
   function cross(gate, before, after) {
@@ -169,7 +168,6 @@ export function makeTimer(track, storage, wet = false) {
           record = !track.approximate && (!best || last < best);
           if (record) {
             best = last;
-            writeStored(storage, key, String(best));
             bestSplits = lapSplits.slice();
             writeStored(storage, splitsKey(track.id, wet), JSON.stringify(bestSplits));
           }
