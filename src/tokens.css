@@ -1,0 +1,213 @@
+/* Tokens de design do Motor Lab Racing (Fase 2).
+ * Ordem de carregamento: este arquivo vem antes de style.css e menu.css.
+ * Primitivos: valores de cor exatos da versão anterior (--c-<hex>).
+ * Semânticos: papéis de uso. Mudar um valor aqui muda todos os usos. */
+
+:root {
+  /* ---------- Primitivos de cor (148 valores, preservados) ---------- */
+  --c-fff: #fff;
+  --c-0007: #0007;
+  --c-0008: #0008;
+  --c-07100e: #07100e;
+  --c-0a1512: #0a1512;
+  --c-0b1412: #0b1412;
+  --c-101b18: #101b18;
+  --c-101d32: #101d32;
+  --c-10201c: #10201c;
+  --c-122039: #122039;
+  --c-12231c: #12231c;
+  --c-131f30: #131f30;
+  --c-141810: #141810;
+  --c-142333: #142333;
+  --c-15253b: #15253b;
+  --c-16243a: #16243a;
+  --c-1a2939: #1a2939;
+  --c-20354b: #20354b;
+  --c-22344b: #22344b;
+  --c-24342e: #24342e;
+  --c-26342f: #26342f;
+  --c-314c3e: #314c3e;
+  --c-555f69: #555f69;
+  --c-78e3a4: #78e3a4;
+  --c-79e39c: #79e39c;
+  --c-7b848e: #7b848e;
+  --c-7be495: #7be495;
+  --c-806000: #806000;
+  --c-9bf0b1: #9bf0b1;
+  --c-9caaa3: #9caaa3;
+  --c-a2e3b5: #a2e3b5;
+  --c-adb7ab: #adb7ab;
+  --c-aebdca: #aebdca;
+  --c-aee9bd: #aee9bd;
+  --c-b3a17b: #b3a17b;
+  --c-b7bdb3: #b7bdb3;
+  --c-b8f1c4: #b8f1c4;
+  --c-c0ccd7: #c0ccd7;
+  --c-c9d5df: #c9d5df;
+  --c-ced8d1: #ced8d1;
+  --c-d0a900: #d0a900;
+  --c-d5c67e: #d5c67e;
+  --c-e4e8dd: #e4e8dd;
+  --c-e9e8d9: #e9e8d9;
+  --c-f0f4eb: #f0f4eb;
+  --c-f1eddf: #f1eddf;
+  --c-f2eee0: #f2eee0;
+  --c-f3544b: #f3544b;
+  --c-f5eee0: #f5eee0;
+  --c-f7f5e9: #f7f5e9;
+  --c-ffaaa2: #ffaaa2;
+  --c-ffc0b8: #ffc0b8;
+  --c-ffd433: #ffd433;
+  --c-ffe66e: #ffe66e;
+  --c-ffed82: #ffed82;
+  --c-fff4e6: #fff4e6;
+  --c-fff5e9: #fff5e9;
+  --c-fffaf0: #fffaf0;
+  --c-02080738: #02080738;
+  --c-02080765: #02080765;
+  --c-020807ad: #020807ad;
+  --c-02080f99: #02080f99;
+  --c-020b14a1: #020b14a1;
+  --c-050e0abb: #050e0abb;
+  --c-060d0a33: #060d0a33;
+  --c-07100fe8: #07100fe8;
+  --c-07100ff7: #07100ff7;
+  --c-07120f6c: #07120f6c;
+  --c-07120f9e: #07120f9e;
+  --c-07120ff8: #07120ff8;
+  --c-07120fff: #07120fff;
+  --c-07122164: #07122164;
+  --c-08110f70: #08110f70;
+  --c-08110fb3: #08110fb3;
+  --c-08120f7f: #08120f7f;
+  --c-081210ff: #081210ff;
+  --c-081510d9: #081510d9;
+  --c-0a141344: #0a141344;
+  --c-0a1512bd: #0a1512bd;
+  --c-0a1512f2: #0a1512f2;
+  --c-0a1513f2: #0a1513f2;
+  --c-0b141214: #0b141214;
+  --c-0b141273: #0b141273;
+  --c-0b1412c9: #0b1412c9;
+  --c-0b1412ed: #0b1412ed;
+  --c-0b1412f7: #0b1412f7;
+  --c-0b15274d: #0b15274d;
+  --c-0b1614c7: #0b1614c7;
+  --c-0b1711c7: #0b1711c7;
+  --c-0b1815f0: #0b1815f0;
+  --c-0b1815f7: #0b1815f7;
+  --c-0c171300: #0c171300;
+  --c-0c1713de: #0c1713de;
+  --c-0c1728b3: #0c1728b3;
+  --c-0d1917e8: #0d1917e8;
+  --c-0d1917f2: #0d1917f2;
+  --c-0e1715cf: #0e1715cf;
+  --c-101a2b7a: #101a2b7a;
+  --c-101c19ed: #101c19ed;
+  --c-101d1be8: #101d1be8;
+  --c-101d32f0: #101d32f0;
+  --c-10201cfa: #10201cfa;
+  --c-10251dcc: #10251dcc;
+  --c-111b18f5: #111b18f5;
+  --c-111c19db: #111c19db;
+  --c-111c2c24: #111c2c24;
+  --c-111c2c91: #111c2c91;
+  --c-111c2ce8: #111c2ce8;
+  --c-1c283439: #1c283439;
+  --c-26372eee: #26372eee;
+  --c-26384e38: #26384e38;
+  --c-384e6627: #384e6627;
+  --c-78e3a480: #78e3a480;
+  --c-79e39c40: #79e39c40;
+  --c-79e39c78: #79e39c78;
+  --c-79e39caa: #79e39caa;
+  --c-7be495a6: #7be495a6;
+  --c-8ed9a580: #8ed9a580;
+  --c-91a49a9c: #91a49a9c;
+  --c-d6dfcf46: #d6dfcf46;
+  --c-dbe5d23b: #dbe5d23b;
+  --c-dce6ed25: #dce6ed25;
+  --c-dce6ed30: #dce6ed30;
+  --c-dce6ed35: #dce6ed35;
+  --c-dce6ed42: #dce6ed42;
+  --c-dce6ed60: #dce6ed60;
+  --c-dceadc55: #dceadc55;
+  --c-e0e7d83b: #e0e7d83b;
+  --c-e1e8dd26: #e1e8dd26;
+  --c-e9eee632: #e9eee632;
+  --c-e9f4e42a: #e9f4e42a;
+  --c-e9f4e42b: #e9f4e42b;
+  --c-e9f4e42e: #e9f4e42e;
+  --c-e9f4e45a: #e9f4e45a;
+  --c-eaf0fa40: #eaf0fa40;
+  --c-f3544b78: #f3544b78;
+  --c-f5eee00c: #f5eee00c;
+  --c-ffd43300: #ffd43300;
+  --c-ffd43311: #ffd43311;
+  --c-ffd43314: #ffd43314;
+  --c-ffd43317: #ffd43317;
+  --c-ffd4331a: #ffd4331a;
+  --c-ffd43321: #ffd43321;
+  --c-ffd43333: #ffd43333;
+  --c-ffd43338: #ffd43338;
+  --c-ffd43380: #ffd43380;
+  --c-ffffff10: #ffffff10;
+
+  /* ---------- Semânticos de cor ---------- */
+  --ink: var(--c-0b1412);
+  --text: var(--c-f7f5e9);
+  --muted: var(--c-ced8d1);
+  --accent: var(--c-ffd433);
+  --line: var(--c-e9f4e42e);
+  --accent-action: var(--accent);
+  --text-strong: var(--c-f5eee0);
+  --text-soft: var(--c-c0ccd7);
+  --surface-panel: var(--c-101d32);
+  --status-ok: var(--c-79e39c);
+  --status-error: var(--c-f3544b);
+  --scrim: var(--c-0b1412);
+
+  /* ---------- Fontes ---------- */
+  --display: "Avenir Next Condensed", "Bahnschrift", "Arial Narrow", sans-serif;
+  --digits: "Motor Lab Mono", "SF Mono", "Menlo", "Consolas", monospace;
+  --edge: clamp(14px, 3vw, 38px);
+
+  /* ---------- Escala tipográfica (8 degraus, piso de 12 px) ---------- */
+  --text-2xs: .75rem;   /* 12px: piso para texto visível */
+  --text-xs: .875rem;   /* 14px: legendas e rótulos */
+  --text-sm: 1rem;      /* 16px: corpo */
+  --text-md: 1.25rem;   /* 20px */
+  --text-lg: 1.5rem;    /* 24px */
+  --text-xl: 2rem;      /* 32px */
+  --text-2xl: 2.5rem;   /* 40px */
+  --text-3xl: 3.5rem;   /* 56px */
+
+  /* ---------- Raios (3 valores + pílula) ---------- */
+  --radius-sm: 2px;
+  --radius-md: 4px;
+  --radius-lg: 8px;
+  --radius-pill: 999px;
+
+  /* ---------- Elevação (sem brilho colorido) ---------- */
+  --elev-1: 0 6px 18px rgb(2 8 7 / .22);
+  --elev-2: 0 12px 32px rgb(2 8 7 / .34);
+  --elev-3: 0 22px 55px rgb(2 8 7 / .45);
+  --text-scrim: 0 1px 6px rgb(11 20 18 / .9), 0 1px 12px rgb(11 20 18 / .6);
+
+  /* ---------- Camadas (valores preservam a ordem de empilhamento atual) ---------- */
+  --z-scene: 1;
+  --z-overlay: 2;
+  --z-hud: 3;
+  --z-picker-options: 5;
+  --z-picker: 6;
+  --z-shutter: 9;
+  --z-gate: 10;
+  --z-popover: 12;
+
+  /* ---------- Movimento ---------- */
+  --motion-micro: 120ms;
+  --motion-ui: 200ms;
+  --motion-scene: 320ms;
+  --motion-loop: 1200ms;
+  --ease-standard: ease-in-out;
+}

@@ -4,6 +4,10 @@ import { createWorld } from './world.js';
 import { WebGPUUnavailableError } from './webgpu-renderer.js';
 import { makeSound } from './sound.js';
 import { times } from './conditions.js';
+import { hudFields, hudStatus, writeHud, lapNote, splitNote } from './ui/hud.js';
+import { makePicker, closeOpenPicker } from './ui/picker.js';
+import { COPY } from './copy.js';
+import { choiceKey, choiceLegacyKeys, readStored, writeStored, readHistory, appendHistory } from './storage.js';
 
 const get = id => document.getElementById(id);
 const routeParams = new URLSearchParams(location.search);
@@ -12,13 +16,13 @@ const requestedAutoStart = routeParams.get('start') === '1';
 if (location.search) history.replaceState(history.state, '', location.pathname + location.hash);
 let storage;
 try { storage = window.localStorage; } catch { storage = null; }
-const readChoice = key => { try { return storage?.getItem('mlr.' + key); } catch { return null; } };
-const saveChoice = (key, value) => { try { storage?.setItem('mlr.' + key, value); } catch { /* Storage is optional. */ } };
-const definition = tracks.find(item => item.id === requestedTrackId)
+const readChoice = key => readStored(storage, choiceKey(key), choiceLegacyKeys(key));
+const saveChoice = (key, value) => writeStored(storage, choiceKey(key), value);
+let definition = tracks.find(item => item.id === requestedTrackId)
   ?? tracks.find(item => item.id === readChoice('track'))
   ?? tracks[0];
 const autoStartAfterLoad = requestedAutoStart && definition.id === requestedTrackId;
-const track = makeTrack(definition);
+let track = makeTrack(definition);
 const sound = makeSound({storage});
 const weatherControl = get('weather'), hourControl = get('hour');
 let wet = readChoice('weather') === 'rain';
@@ -49,98 +53,76 @@ function syncPreGridConditions(nextWet = wet, nextHour = hour) {
   sound.setWeather(nextWet);
 }
 syncPreGridConditions();
-let openPicker = null;
 let conditionsBusy = true;
-function makePicker(trigger) {
-  const box = trigger.closest('.picker');
-  const card = box.closest('.circuit-card');
-  const list = get(trigger.getAttribute('aria-controls'));
-  const options = [...list.querySelectorAll('[role="option"]')];
-  const close = restoreFocus => {
-    if (list.hidden) return;
-    list.hidden = true;
-    box.classList.remove('is-open');
-    card?.classList.remove('picker-open');
-    trigger.setAttribute('aria-expanded', 'false');
-    if (openPicker?.trigger === trigger) openPicker = null;
-    if (restoreFocus) trigger.focus();
-  };
-  const open = () => {
-    if (trigger.disabled) return;
-    openPicker?.close(false);
-    list.hidden = false;
-    box.classList.add('is-open');
-    card?.classList.add('picker-open');
-    trigger.setAttribute('aria-expanded', 'true');
-    openPicker = {trigger, close};
-    options.find(option => option.dataset.value === trigger.value)?.focus();
-  };
-  const set = (value, notify = false) => {
-    const selected = options.find(option => option.dataset.value === value);
-    if (!selected) return;
-    trigger.value = value;
-    trigger.querySelector('.picker-value').textContent = selected.dataset.label;
-    for (const option of options) {
-      option.setAttribute('aria-selected', String(option === selected));
-    }
-    if (notify) trigger.dispatchEvent(new Event('change', {bubbles:true}));
-  };
-  trigger.addEventListener('click', () => list.hidden ? open() : close(true));
-  trigger.addEventListener('keydown', event => {
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      event.preventDefault();
-      open();
-    } else if (event.key === 'Escape' && !list.hidden) {
-      event.preventDefault();
-      event.stopPropagation();
-      close(true);
-    }
-  });
-  list.addEventListener('keydown', event => {
-    const index = options.indexOf(document.activeElement);
-    const next = {ArrowDown:(index + 1) % options.length,
-      ArrowUp:(index - 1 + options.length) % options.length,
-      Home:0, End:options.length - 1}[event.key];
-    if (next !== undefined) {
-      event.preventDefault();
-      options[next].focus();
-    } else if (event.key === 'Escape') {
-      event.preventDefault();
-      event.stopPropagation();
-      close(true);
-    } else if (event.key === 'Tab') close(false);
-  });
-  for (const option of options) option.addEventListener('click', () => {
-    if (trigger.disabled) return;
-    close(true);
-    set(option.dataset.value, true);
-  });
-  document.addEventListener('pointerdown', event => {
-    if (!box.contains(event.target)) close(false);
-  });
-  return {set};
-}
 const trackControl = get('track-select');
 const trackOptions = get('track-options');
-trackOptions.replaceChildren(...tracks.map(item => {
+const trackSearch = get('track-search');
+const normalizeText = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+function trackOption(item) {
   const option = document.createElement('button');
   option.type = 'button';
   option.setAttribute('role', 'option');
   option.dataset.value = item.id;
   option.dataset.label = item.name;
+  option.dataset.search = normalizeText(item.name);
   option.setAttribute('aria-selected', String(item.id === definition.id));
   option.tabIndex = -1;
   const name = document.createElement('span');
   name.textContent = item.name;
+  if (item.approximate) {
+    const badge = document.createElement('em');
+    badge.className = 'badge';
+    badge.textContent = COPY.badgeProvisional;
+    name.append(' ', badge);
+  }
   const detail = document.createElement('small');
   detail.textContent = item.source
-    ? item.referenceLength
-      ? 'Nova Odessa - ' + item.referenceLength + ' m'
-      : 'Nova Odessa - metragem não publicada'
-    : item.referenceLength ? item.referenceLength + ' m' : 'Traçado original';
+    ? item.referenceLength ? 'Nova Odessa - ' + item.referenceLength + ' m' : 'Nova Odessa - metragem não publicada'
+    : item.referenceLength ? item.referenceLength + ' m' : COPY.groupOriginal;
   option.append(name, detail);
   return option;
-}));
+}
+{
+  const groupOf = item => item.source ? 'venue' : 'original';
+  const labels = {original: COPY.groupOriginal, venue: COPY.groupVenue};
+  const groups = ['original', 'venue'].filter(group => tracks.some(item => groupOf(item) === group));
+  const nodes = [];
+  for (const group of groups) {
+    if (groups.length > 1) {
+      const header = document.createElement('p');
+      header.className = 'option-group';
+      header.setAttribute('role', 'presentation');
+      header.textContent = labels[group];
+      nodes.push(header);
+    }
+    for (const item of tracks.filter(entry => groupOf(entry) === group)) nodes.push(trackOption(item));
+  }
+  trackOptions.replaceChildren(...nodes);
+}
+trackSearch.placeholder = COPY.searchTrack;
+trackSearch.hidden = tracks.length <= 12;
+trackSearch.addEventListener('keydown', event => {
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    event.stopPropagation();
+    closeOpenPicker(true);
+  }
+});
+trackSearch.addEventListener('input', () => {
+  const term = normalizeText(trackSearch.value.trim());
+  for (const option of trackOptions.querySelectorAll('[role="option"]')) {
+    option.hidden = Boolean(term) && !option.dataset.search.includes(term);
+  }
+  for (const header of trackOptions.querySelectorAll('.option-group')) {
+    let next = header.nextElementSibling;
+    let visible = false;
+    while (next && next.getAttribute('role') === 'option') {
+      if (!next.hidden) visible = true;
+      next = next.nextElementSibling;
+    }
+    header.hidden = !visible;
+  }
+});
 const trackPicker = makePicker(trackControl);
 const weatherPicker = makePicker(weatherControl), hourPicker = makePicker(hourControl);
 function syncPickers() {
@@ -152,10 +134,23 @@ syncPickers();
 let kart = spawn(track), camera = 0, time = 0, accumulator = 0;
 let state = 'menu', previous = 0, snap = true;
 const down = new Set();
+let countdownUntil = 0;
+let downloadStartedAt = null;
 const touch = new Map();
 const step = 1 / 120;
 const hud = document.querySelector('.hud');
+// Contagem da largada no pórtico 3D: 1, 2 e 3 vermelhas, verde (vai) e apagado. Mesmos tempos de antes.
+function startLights() {
+  countdownUntil = performance.now() + 2700;
+  for (const [delay, stage] of [[0, 1], [900, 2], [1800, 3], [2700, 4], [3500, 0]]) {
+    setTimeout(() => {
+      world?.setStartStage(stage);
+      setText('start-announce', COPY.startStage[stage] ?? '');
+    }, delay);
+  }
+}
 let world, garage;
+let loopStarted = false;
 
 function showGarage(preview) {
   garage = preview;
@@ -188,6 +183,14 @@ const format = value => {
     + String(Math.floor(ms / 1000) % 60).padStart(2, '0') + '.'
     + String(ms % 1000).padStart(3, '0');
 };
+function setRecord(value) {
+  get('menu-best').dataset.kind = /^\d/.test(value) ? 'time' : 'note';
+  setText('menu-best', value);
+  setText('record-label', wet ? COPY.recordLabelWet : COPY.recordLabel);
+  setText('conditions-effect', wet ? COPY.effectWet : COPY.effectDry);
+  const laps = readHistory(storage).length;
+  setText('history-count', laps ? laps + ' ' + COPY.historyCount : '');
+}
 function setText(id, value) {
   const element = get(id);
   if (element.textContent !== value) element.textContent = value;
@@ -205,7 +208,7 @@ function applyConditions() {
   syncPreGridConditions();
   setText('conditions-hud', periodNames[hour] + ' · ' + (wet ? 'Chuva' : 'Céu aberto'));
   const selectedBest = makeTimer(selectedTrack, storage, wet).best;
-  setText('menu-best', selectedBest ? format(selectedBest) : 'Sem volta registrada');
+  setRecord(selectedTrack.approximate ? COPY.provisionalRecord : selectedBest ? format(selectedBest) : COPY.noRecord);
   snap = true;
 }
 function rememberConditions() {
@@ -250,18 +253,22 @@ function showMenuReady() {
   completeLoadingSteps();
   preGridRoot.dataset.loading = 'true';
   preGridRoot.dataset.ready = 'true';
-  updateLoading('Grid pronto. Você já pode largar.', {progress:100});
+  updateLoading('', {progress:100});
   get('loading-track').hidden = true;
 }
-function megabytes(bytes) { return (bytes / 1_048_576).toFixed(1); }
+function megabytes(bytes) { return (bytes / 1_000_000).toFixed(1); }
 function loadingProgress({stage, loaded, total, progress}, preparing = 'Preparando cena') {
-  if (stage === 'assets') updateLoading('Carregando arquivos: ' + loaded + ' de ' + total);
+  if (stage === 'assets') updateLoading(COPY.loadingAssets + ': ' + loaded + ' de ' + total);
   else if (stage === 'kart-download') {
     setLoadingStep('models', 'active');
-    const detail = total > 0 ? Math.round(loaded / total * 100) + '%' : megabytes(loaded) + ' MB';
+    if (downloadStartedAt === null) downloadStartedAt = performance.now();
+    const seconds = (performance.now() - downloadStartedAt) / 1000;
+    const rate = seconds > 0.2 ? loaded / seconds : 0;
+    const eta = total > 0 && rate > 0 ? Math.ceil((total - loaded) / rate) : 0;
+    const detail = (total > 0 ? Math.round(loaded / total * 100) + '%' : megabytes(loaded) + ' MB') + (eta > 0 ? ' · cerca de ' + eta + ' s' : '');
     updateLoading(total > 0
-      ? 'Baixando kart e piloto · ' + megabytes(loaded) + ' / ' + megabytes(total) + ' MB'
-      : 'Baixando kart e piloto · ' + megabytes(loaded) + ' MB',
+      ? COPY.downloadingKart + ' · ' + megabytes(loaded) + ' / ' + megabytes(total) + ' MB'
+      : COPY.downloadingKart + ' · ' + megabytes(loaded) + ' MB',
     {progress:total > 0 ? loaded / total * 100 : null, detail});
   }
   else if (stage === 'kart-parse') {
@@ -298,7 +305,7 @@ function loadingProgress({stage, loaded, total, progress}, preparing = 'Preparan
 }
 function setConditionsBusy(busy) {
   conditionsBusy = busy;
-  if (busy) openPicker?.close(false);
+  if (busy) closeOpenPicker(false);
   get('conditions').setAttribute('aria-busy', String(busy));
   weatherControl.disabled = hourControl.disabled = busy;
   trackControl.disabled = busy || state !== 'menu';
@@ -334,7 +341,7 @@ async function changeConditions(nextHour, nextWet, preparing) {
       reset(candidateKart);
     }
     applyConditions();
-    world.render(kart, 0, camera, true, format(timer.elapsed(time)));
+    world?.render(kart, 0, camera, true, format(timer.elapsed(time)));
     snap = false;
     syncPickers();
     rememberConditions();
@@ -346,7 +353,7 @@ async function changeConditions(nextHour, nextWet, preparing) {
     applyConditions();
     syncPickers();
     try {
-      world.render(kart, 0, camera, true, format(timer.elapsed(time)), format(timer.best));
+      world?.render(kart, 0, camera, true, format(timer.elapsed(time)), format(timer.best));
       snap = false;
     } catch (restoreError) {
       console.error('Não foi possível redesenhar a condição anterior', restoreError);
@@ -373,13 +380,14 @@ hourControl.addEventListener('change', () => {
 function mode(next) {
   if (next === 'drive' && conditionsBusy) return;
   state = next;
+  document.querySelector('main').dataset.mode = next;
   trackControl.disabled = next !== 'menu' || conditionsBusy;
   sound.setMode(next);
   const playing = next === 'drive';
   if (playing) {
     const main = document.querySelector('main');
     if (main.hasAttribute('data-pre-grid')) {
-      world.render(kart, 0, camera, true);
+      world?.render(kart, 0, camera, true);
       closeGarage();
       main.removeAttribute('data-pre-grid');
     }
@@ -401,7 +409,7 @@ function mode(next) {
     sound.playUiCue('pause');
     setText('mode', 'Pausado');
     get('start').querySelector('.primary-label').textContent = 'Voltar à pista';
-    setText('menu-best', timer.best ? format(timer.best) : 'Sem volta registrada');
+    setRecord(timer.best ? format(timer.best) : COPY.noRecord);
     get('start').focus();
   } else if (playing) {
     get('scene').focus({preventScroll:true});
@@ -441,19 +449,18 @@ function requestLandscapeOnMobile() {
 }
 get('start').addEventListener('click', async () => {
   if (conditionsBusy) return;
-  if (state === 'menu' && selectedDefinition.id !== definition.id) {
-    saveChoice('track', selectedDefinition.id);
-    const nextUrl = new URL(location.href);
-    nextUrl.searchParams.set('track', selectedDefinition.id);
-    nextUrl.searchParams.set('start', '1');
-    location.replace(nextUrl);
-    return;
-  }
   requestLandscapeOnMobile();
   void sound.activate();
   sound.playUiCue('start');
+  if (state === 'menu' && selectedDefinition.id !== definition.id) {
+    if (!await switchTrack(selectedDefinition)) return;
+    reset();
+    mode('drive');
+    return;
+  }
   if (state === 'menu') {
     reset();
+    startLights();
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
       setConditionsBusy(true);
       preGridRoot.setAttribute('data-entering', '');
@@ -470,6 +477,8 @@ function changeCamera() {
   camera = (camera + 1) % 3;
   const names = ['Traseira próxima', 'Traseira ampla', 'Visão do piloto'];
   get('camera').setAttribute('aria-label', 'Câmera atual: ' + names[camera] + '. Alternar câmera');
+  get('camera').textContent = 'Câmera: ' + names[camera];
+  document.querySelector('.hud').dataset.camera = String(camera);
   snap = true;
 }
 get('camera').addEventListener('click', () => {
@@ -479,6 +488,7 @@ get('camera').addEventListener('click', () => {
 get('restart').addEventListener('click', () => {
   if (conditionsBusy) return;
   reset();
+  startLights();
   mode('drive');
 });
 get('return-garage').addEventListener('click', () => {
@@ -523,7 +533,7 @@ for (const button of document.querySelectorAll('[data-key]')) {
   }
 }
 function readInput() {
-  const held = (a, b) => down.has(a) || down.has(b) || [...touch.values()].includes(b);
+  const held = (a, b) => performance.now() >= countdownUntil && (down.has(a) || down.has(b) || [...touch.values()].includes(b));
   const pads = navigator.getGamepads?.() ?? [];
   const pad = Array.from(pads).find(p => p?.mapping === 'standard');
   const stick = pad?.axes[0] ?? 0;
@@ -537,9 +547,9 @@ function readInput() {
 
 const map = get('map');
 const ctx = map.getContext('2d');
-const trackMap = makeTrackMap(track);
-const route = new Path2D(trackMap.path);
-const finish = trackMap.project(track.checkpoints[0].point);
+let trackMap = makeTrackMap(track);
+let route = new Path2D(trackMap.path);
+let finish = trackMap.project(track.checkpoints[0].point);
 const menuRoute = get('menu-route');
 const menuFinish = get('menu-finish');
 function updateTrackSelection(nextDefinition, persist = true) {
@@ -552,7 +562,7 @@ function updateTrackSelection(nextDefinition, persist = true) {
       ? 'Contra o relógio · Nova Odessa - ' + Math.round(selectedTrack.length) + ' m · sentido horário'
       : 'Contra o relógio · ' + Math.round(selectedTrack.length) + ' m de circuito · sessão solo');
   const best = makeTimer(selectedTrack, storage, wet).best;
-  setText('menu-best', best ? format(best) : 'Sem volta registrada');
+  setRecord(selectedTrack.approximate ? COPY.provisionalRecord : best ? format(best) : COPY.noRecord);
   const selectedMap = makeTrackMap(selectedTrack);
   const selectedFinish = selectedMap.project(selectedTrack.checkpoints[0].point);
   menuRoute.setAttribute('d', selectedMap.path);
@@ -566,16 +576,58 @@ trackControl.addEventListener('change', () => {
   if (next) updateTrackSelection(next);
 });
 updateTrackSelection(selectedDefinition, false);
+let seenLast = 0, bestBeforeLap = 0, lapNoteAt = null, lapNoteDelta = null, lapSpeeds = [], lastLapSpeeds = null;
+function renderLapChart() {
+  const chart = get('lap-chart');
+  if (!lastLapSpeeds || lastLapSpeeds.length < 2) {
+    chart.hidden = true;
+    return;
+  }
+  const samples = 120;
+  const max = Math.max(...lastLapSpeeds, 1);
+  const points = [];
+  for (let i = 0; i < samples; i++) {
+    const value = lastLapSpeeds[Math.min(lastLapSpeeds.length - 1, Math.floor(i * lastLapSpeeds.length / samples))];
+    points.push((i / (samples - 1) * 240).toFixed(1) + ',' + (44 - value / max * 40).toFixed(1));
+  }
+  get('lap-chart-line').setAttribute('points', points.join(' '));
+  setText('lap-chart-caption', COPY.lapChartCaption + ' · máx ' + Math.round(max) + ' km/h');
+  chart.hidden = false;
+}
+function trackLapEvents() {
+  if (timer.last !== seenLast) {
+    seenLast = timer.last;
+    if (!timer.invalid && timer.last > 0) {
+      lapNoteAt = time;
+      lapNoteDelta = bestBeforeLap > 0 ? timer.last - bestBeforeLap : null;
+      lastLapSpeeds = lapSpeeds.slice();
+      appendHistory(storage, {track: track.id, wet, time: Number(timer.last.toFixed(3)), at: Date.now()});
+      renderLapChart();
+    }
+    lapSpeeds = [];
+  }
+  bestBeforeLap = timer.best;
+}
+function currentLapNote() {
+  return lapNoteAt !== null && time - lapNoteAt < 4 ? lapNote(lapNoteDelta) : '';
+}
+function currentSplitNote() {
+  const split = timer.lastSplit;
+  return split && time - split.at < 2.5 ? splitNote(split) : '';
+}
 function dashboard() {
+  trackLapEvents();
   const elapsed = timer.elapsed(time);
+  if (elapsed !== null) lapSpeeds.push(kart.speed * 3.6);
+  hud.dataset.invalid = String(timer.invalid);
   const lapTime = format(elapsed);
-  setText('current', lapTime);
-  setText('last', format(timer.last));
-  setText('best', format(timer.best));
-  setText('speed', String(Math.round(kart.speed * 3.6)).padStart(3, '0'));
-  setText('status', timer.invalid ? 'Volta inválida · passe pela linha para tentar de novo'
-    : elapsed === null ? 'Cruze a linha para iniciar a volta'
-      : timer.record && elapsed < 4 ? 'Novo recorde pessoal' : '');
+  writeHud(setText, hudFields({
+    lapTime,
+    last: timer.last,
+    best: timer.best,
+    speedMs: kart.speed,
+    status: hudStatus({ invalid: timer.invalid, elapsed, record: timer.record, lapNote: currentLapNote(), splitNote: currentSplitNote() }),
+  }, format));
   ctx.clearRect(0, 0, 256, 151);
   ctx.lineJoin = 'round';
   ctx.lineWidth = 11;
@@ -607,19 +659,19 @@ function frame(now) {
     }
     sound.update(true, kart.speed, input.throttle, kart.squeal, kart.steer, wet ? 1 : 0);
     const lapTime = dashboard();
-    world.render(kart, dt, camera, snap, lapTime, format(timer.best));
+    world?.render(kart, dt, camera, snap, lapTime, format(timer.best));
     snap = false;
   } else {
     sound.update(false, 0, 0);
     if (snap && !conditionsBusy) {
-      world.render(kart, 0, camera, true, format(timer.elapsed(time)));
+      world?.render(kart, 0, camera, true, format(timer.elapsed(time)));
       snap = false;
     }
   }
   requestAnimationFrame(frame);
 }
 
-async function startGame() {
+async function startGame({inPlace = false} = {}) {
   let initializing = true;
   const startupProgress = progress => {
     if (initializing) loadingProgress(progress);
@@ -638,30 +690,90 @@ async function startGame() {
     await afterPaint();
     await world.prepareConditions(hour, wet, startupProgress);
     applyConditions();
-    world.render(kart, 0, camera, true);
+    world?.render(kart, 0, camera, true);
     snap = false;
     updateTrackSelection(selectedDefinition, false);
     await afterPaint();
     initializing = false;
     showMenuReady();
     setConditionsBusy(false);
-    window.addEventListener('resize', () => { snap = true; });
-    requestAnimationFrame(frame);
-    if (autoStartAfterLoad) {
+    const firstLoad = !loopStarted;
+    if (firstLoad) {
+      loopStarted = true;
+      window.addEventListener('resize', () => { snap = true; });
+      requestAnimationFrame(frame);
+    }
+    if (firstLoad && autoStartAfterLoad) {
       reset();
       mode('drive');
     }
+    return true;
   } catch (error) {
     initializing = false;
+    if (inPlace) {
+      console.warn('Troca de traçado sem recarga falhou; recarregando a página.', error);
+      reloadOnTrack(definition.id);
+      return false;
+    }
     closeGarage();
-    setText('summary', 'Inicialização interrompida');
+    setText('summary', COPY.sceneInterrupted);
     get('reload').hidden = false;
+    preGridRoot.dataset.error = 'true';
+    get('error-help').hidden = false;
     showLoading(error instanceof WebGPUUnavailableError
       ? error.message
-      : 'Não foi possível iniciar a cena 3D. Verifique se o navegador pode usar WebGPU e recarregue o jogo.', true);
+      : COPY.sceneFailed, true);
     get('loading-track').hidden = true;
     setLoadingStep(activeLoadingStep, 'error');
     console.error(error);
+    return false;
   }
 }
+
+function replaceCanvas(id) {
+  const current = get(id);
+  const fresh = current.cloneNode(false);
+  delete fresh.dataset.engine;
+  current.replaceWith(fresh);
+}
+function reloadOnTrack(id) {
+  const url = new URL(location.href);
+  url.searchParams.set('track', id);
+  url.searchParams.set('start', '1');
+  location.replace(url);
+}
+// Troca de traçado na própria página: descarta a cena anterior e recria os canvas antes de carregar a nova.
+async function switchTrack(nextDefinition) {
+  setConditionsBusy(true);
+  closeGarage();
+  saveChoice('track', nextDefinition.id);
+  showLoading('Carregando ' + nextDefinition.name + '…');
+  world?.dispose();
+  world = null;
+  replaceCanvas('scene');
+  replaceCanvas('garage');
+  definition = nextDefinition;
+  track = makeTrack(definition);
+  timer = makeTimer(track, storage, wet);
+  trackMap = makeTrackMap(track);
+  route = new Path2D(trackMap.path);
+  finish = trackMap.project(track.checkpoints[0].point);
+  kart = spawn(track);
+  time = 0;
+  accumulator = 0;
+  seenLast = 0;
+  bestBeforeLap = 0;
+  lapNoteAt = null;
+  lapNoteDelta = null;
+  lapSpeeds = [];
+  lastLapSpeeds = null;
+  get('lap-chart').hidden = true;
+  downloadStartedAt = null;
+  for (const name of Object.keys(loadingStepNames)) setLoadingStep(name, 'pending');
+  preGridRoot.dataset.error = 'false';
+  get('error-help').hidden = true;
+  get('reload').hidden = true;
+  return startGame({inPlace: true});
+}
+
 void startGame();

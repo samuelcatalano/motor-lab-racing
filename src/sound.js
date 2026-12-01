@@ -1,4 +1,4 @@
-const SETTING_KEY = 'mlr.sound';
+import { readStored, writeStored, soundKey, SOUND_LEGACY_KEYS } from './storage.js';
 const DEFAULT_SETTINGS = Object.freeze({master:1, music:1, sfx:1, ambient:1, muted:false});
 const clamp = value => Number.isFinite(Number(value)) ? Math.max(0, Math.min(1, Number(value))) : null;
 
@@ -77,7 +77,7 @@ export function makeSound(options = {}) {
   let settings = normalizeSettings();
   let mode = 'menu';
   let wet = false;
-  try { const saved = storage?.getItem(SETTING_KEY); if (saved) settings = normalizeSettings(JSON.parse(saved)); } catch { /* Audio preferences are optional. */ }
+  try { const saved = readStored(storage, soundKey(), SOUND_LEGACY_KEYS); if (saved) settings = normalizeSettings(JSON.parse(saved)); } catch { /* Audio preferences are optional. */ }
 
   function ramp(param, value, now = ctx?.currentTime ?? 0, seconds = .16) {
     if (typeof param.cancelAndHoldAtTime === 'function') param.cancelAndHoldAtTime(now);
@@ -228,7 +228,7 @@ export function makeSound(options = {}) {
     return raceAudioLoad;
   }
   function persist() {
-    try { storage?.setItem(SETTING_KEY, JSON.stringify(settings)); } catch { /* Audio preferences are optional. */ }
+    try { writeStored(storage, soundKey(), JSON.stringify(settings)); } catch { /* Audio preferences are optional. */ }
   }
   function createAudio() {
     const Audio = globalThis.AudioContext || globalThis.webkitAudioContext;

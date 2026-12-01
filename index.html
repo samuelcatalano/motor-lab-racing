@@ -4,12 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0b1412">
-  <link rel="icon" href="data:,">
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg">
   <script>
     if (location.protocol === 'file:') {
       location.replace('http://127.0.0.1:4194/' + location.search + location.hash);
     }
   </script>
+  <link rel="stylesheet" href="/src/tokens.css">
   <link rel="stylesheet" href="/src/style.css">
   <link rel="stylesheet" href="/src/menu.css">
   <title>Motor Lab Racing · Contra o relógio</title>
@@ -19,11 +20,12 @@
     <canvas id="scene" aria-label="Circuito 3D"></canvas>
     <canvas id="garage" aria-hidden="true"></canvas>
 
+    <p id="start-announce" class="sr-only" role="status" aria-live="polite"></p>
     <header class="topbar">
-      <div class="brand"><i aria-hidden="true"></i> MOTOR LAB <b>RACING</b><span id="renderer-status" class="renderer-badge" role="status" aria-live="polite" hidden><i aria-hidden="true"></i> WebGPU ativo</span></div>
+      <div class="brand"><img class="brand-mark" src="./brand/logo-mark.svg" alt="" width="22" height="14"> MOTOR LAB <b>RACING</b><span id="renderer-status" class="renderer-badge" role="status" aria-live="polite" hidden><i aria-hidden="true"></i> WebGPU ativo</span></div>
       <div class="top-actions">
         <details id="audio-settings" class="audio-settings">
-          <summary aria-label="Configurações de áudio">Áudio <span aria-hidden="true">⌄</span></summary>
+          <summary aria-label="Configurações de áudio">Áudio <span aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 9l6 6 6-6"/></svg></span></summary>
           <div class="audio-panel">
             <button id="sound" type="button" aria-pressed="false">Som</button>
             <p class="audio-heading">Mixagem de áudio</p>
@@ -33,12 +35,12 @@
             <label for="volume-ambient">Ambiente <input id="volume-ambient" type="range" min="0" max="1" step="0.01" value="1"></label>
           </div>
         </details>
-        <button id="camera" type="button" aria-label="Câmera atual: Traseira próxima. Alternar câmera" hidden>Câmera</button>
+        <button id="camera" type="button" aria-label="Câmera atual: Traseira próxima. Alternar câmera" hidden>Câmera: Traseira próxima</button>
         <button id="pause" type="button" hidden>Pausar</button>
       </div>
     </header>
 
-    <section class="hud" aria-label="Telemetria" hidden>
+    <section class="hud" aria-label="Telemetria" data-camera="0" hidden>
       <div class="lap-hud">
         <div class="timing">
           <div><span class="label">Volta atual</span><strong id="current">—</strong></div>
@@ -58,6 +60,8 @@
       <div class="panel">
         <p class="eyebrow" id="mode">Contra o relógio</p>
         <h1 id="title"><span class="race-title" translate="no">Motor Lab <em>Racing</em></span><span class="garage-title">Garagem</span></h1>
+        <p class="objective">Dê a volta mais rápida no traçado. Cruze a linha para começar o cronômetro.</p>
+        <div class="record"><span class="label" id="record-label">Recorde pessoal</span><strong id="menu-best">Sem volta registrada</strong></div>
         <div class="circuit-card">
           <div class="circuit-copy">
             <div class="picker track-picker" data-picker="track">
@@ -65,12 +69,14 @@
               <button id="track-select" class="picker-trigger" type="button" value="vale-do-cedro-v1" aria-labelledby="track-label track-value" aria-haspopup="listbox" aria-expanded="false" aria-controls="track-options" disabled>
                 <span class="picker-value" id="track-value">Vale do Cedro</span><span class="picker-arrow" aria-hidden="true"></span>
               </button>
+              <input id="track-search" class="track-search" type="search" aria-label="Buscar traçado" hidden>
               <div class="picker-options track-options" id="track-options" role="listbox" aria-labelledby="track-label" hidden>
                 <button type="button" role="option" data-value="vale-do-cedro-v1" data-label="Vale do Cedro" aria-selected="true" tabindex="-1"><span>Vale do Cedro</span><small>Traçado original</small></button>
               </div>
             </div>
             <span id="summary">Carregando circuito…</span>
-            <div class="record"><span class="label">Recorde pessoal</span><strong id="menu-best">Sem volta registrada</strong></div>
+            <p id="history-count" class="history-count"></p>
+            <figure id="lap-chart" class="lap-chart" hidden><svg viewBox="0 0 240 48" role="img" aria-label="Velocidade ao longo da última volta"><polyline id="lap-chart-line" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><figcaption id="lap-chart-caption"></figcaption></figure>
           </div>
           <svg id="menu-map" class="menu-map" viewBox="0 0 256 151" role="img" aria-label="Traçado do circuito Vale do Cedro">
             <path id="menu-route" fill="none" stroke="currentColor" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"></path>
@@ -90,6 +96,7 @@
             </div>
           </div>
         </div>
+        <p id="error-help" class="error-help" hidden>Para jogar, use uma versão atual do Chrome em um computador com suporte a WebGPU. Sem WebGPU, a cena 3D não inicia.</p>
         <div class="conditions" id="conditions" aria-busy="true">
           <div class="picker" data-picker="weather">
             <span class="label" id="weather-label">Clima</span>
@@ -98,11 +105,11 @@
             </button>
             <div class="picker-options" id="weather-options" role="listbox" aria-labelledby="weather-label" hidden>
               <button type="button" role="option" data-value="clear" data-label="Céu aberto" aria-selected="true" tabindex="-1"><span>Céu aberto</span><small>Pista seca</small></button>
-              <button type="button" role="option" data-value="rain" data-label="Chuva" aria-selected="false" tabindex="-1"><span>Chuva</span><small>Aderência reduzida</small></button>
+              <button type="button" role="option" data-value="rain" data-label="Chuva" aria-selected="false" tabindex="-1"><span>Chuva</span><small>Pista escorregadia</small></button>
             </div>
           </div>
           <div class="picker" data-picker="hour">
-            <span class="label" id="hour-label">Período</span>
+            <span class="label" id="hour-label">Hora do dia</span>
             <button id="hour" class="picker-trigger" type="button" value="day" aria-labelledby="hour-label hour-value" aria-haspopup="listbox" aria-expanded="false" aria-controls="hour-options" disabled>
               <span class="picker-value" id="hour-value">Dia</span><span class="picker-arrow" aria-hidden="true"></span>
             </button>
@@ -112,27 +119,30 @@
               <button type="button" role="option" data-value="night" data-label="Noite" aria-selected="false" tabindex="-1"><span>Noite</span><small>Refletores acesos</small></button>
             </div>
           </div>
+          <p id="conditions-effect" class="conditions-effect" aria-live="polite"></p>
         </div>
         <div class="menu-actions">
-          <button class="primary" id="start" type="button" disabled><span class="primary-label">Entrar na pista</span><span class="primary-ready" aria-hidden="true"><i></i>PRONTO</span><span class="primary-arrow" aria-hidden="true">↗</span></button>
+          <button class="primary" id="start" type="button" disabled><span class="primary-label">Entrar na pista</span><span class="primary-arrow" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 17L17 7M9 7h8v8"/></svg></span></button>
           <button id="restart" type="button" hidden>Nova sessão</button>
           <button id="return-garage" type="button" hidden>Voltar à garagem</button>
           <button id="reload" type="button" hidden>Recarregar jogo</button>
         </div>
+      </div>
+    </section>
         <section class="controls-help" aria-labelledby="controls-heading">
           <h2 class="controls-heading" id="controls-heading">Controles</h2>
           <dl class="keys">
             <div>
               <dt>
-                <span class="key-pair"><kbd>W</kbd><span class="key-or">ou</span><kbd aria-label="seta para cima">↑</kbd></span>
-                <span class="key-pair"><kbd>S</kbd><span class="key-or">ou</span><kbd aria-label="seta para baixo">↓</kbd></span>
+                <span class="key-pair"><kbd>W</kbd><span class="key-or">ou</span><kbd aria-label="seta para cima"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 19V5M6 11l6-6 6 6"/></svg></kbd></span>
+                <span class="key-pair"><kbd>S</kbd><span class="key-or">ou</span><kbd aria-label="seta para baixo"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 5v14M6 13l6 6 6-6"/></svg></kbd></span>
               </dt>
               <dd>Acelerar / frear</dd>
             </div>
             <div>
               <dt>
-                <span class="key-pair"><kbd>A</kbd><span class="key-or">ou</span><kbd aria-label="seta para esquerda">←</kbd></span>
-                <span class="key-pair"><kbd>D</kbd><span class="key-or">ou</span><kbd aria-label="seta para direita">→</kbd></span>
+                <span class="key-pair"><kbd>A</kbd><span class="key-or">ou</span><kbd aria-label="seta para esquerda"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></kbd></span>
+                <span class="key-pair"><kbd>D</kbd><span class="key-or">ou</span><kbd aria-label="seta para direita"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></kbd></span>
               </dt>
               <dd>Direção</dd>
             </div>
@@ -141,22 +151,20 @@
             <div><dt><kbd>Esc</kbd></dt><dd>Pausar</dd></div>
           </dl>
         </section>
-      </div>
-    </section>
 
     <div id="touch" role="group" aria-label="Controles de pilotagem" hidden>
       <div class="touch-cluster steering-controls" role="group" aria-label="Direção">
-        <button type="button" data-key="ArrowLeft" aria-label="Virar à esquerda"><span class="touch-glyph" aria-hidden="true">←</span><small aria-hidden="true">ESQUERDA</small></button>
-        <button type="button" data-key="ArrowRight" aria-label="Virar à direita"><span class="touch-glyph" aria-hidden="true">→</span><small aria-hidden="true">DIREITA</small></button>
+        <button type="button" data-key="ArrowLeft" aria-label="Virar à esquerda"><span class="touch-glyph" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></span><small aria-hidden="true">ESQUERDA</small></button>
+        <button type="button" data-key="ArrowRight" aria-label="Virar à direita"><span class="touch-glyph" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span><small aria-hidden="true">DIREITA</small></button>
       </div>
       <div class="touch-cluster pedal-controls" role="group" aria-label="Pedais">
-        <button type="button" data-key="ArrowDown" aria-label="Frear"><span class="touch-glyph" aria-hidden="true">↓</span><small aria-hidden="true">FREAR</small></button>
-        <button type="button" data-key="ArrowUp" aria-label="Acelerar"><span class="touch-glyph" aria-hidden="true">↑</span><small aria-hidden="true">ACELERAR</small></button>
+        <button type="button" data-key="ArrowDown" aria-label="Frear"><span class="touch-glyph" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 5v14M6 13l6 6 6-6"/></svg></span><small aria-hidden="true">FREAR</small></button>
+        <button type="button" data-key="ArrowUp" aria-label="Acelerar"><span class="touch-glyph" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 19V5M6 11l6-6 6 6"/></svg></span><small aria-hidden="true">ACELERAR</small></button>
       </div>
     </div>
     <section class="orientation-gate" aria-label="Orientação do celular">
       <div class="orientation-card">
-        <span class="orientation-symbol" aria-hidden="true">↻</span>
+        <span class="orientation-symbol" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></svg></span>
         <p class="eyebrow">Modo de pilotagem</p>
         <h2>Gire o celular</h2>
         <p>O cockpit do Motor Lab Racing foi feito para jogar com a tela deitada.</p>

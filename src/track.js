@@ -1,5 +1,16 @@
 import * as T from 'three/webgpu';
 import {kartodromoTracks} from './kartodromo-tracks.js';
+import {bestKey, bestLegacyKeys, readStored, writeStored, splitsKey} from './storage.js';
+
+// Tempos de checkpoint gravados com a melhor volta. Valor inválido vira lista vazia.
+function readSplits(storage, trackId, wet) {
+  try {
+    const parsed = JSON.parse(readStored(storage, splitsKey(trackId, wet), []) ?? '[]');
+    return Array.isArray(parsed) ? parsed.map(Number) : [];
+  } catch {
+    return [];
+  }
+}
 
 const valeDoCedro = {
   id: 'vale-do-cedro-v1',
@@ -82,11 +93,12 @@ export function makeTrackMap(track) {
 }
 
 export function makeTimer(track, storage, wet = false) {
-  const key = 'motor-lab:best:' + track.id + (wet ? ':wet' : '');
+  const key = bestKey(track.id, wet);
   let best;
-  try { best = Number(storage.getItem(key)); } catch { best = 0; }
+  best = Number(readStored(storage, key, bestLegacyKeys(track.id, wet)));
   if (!Number.isFinite(best) || best <= 0) best = 0;
   let start = null, next = 0, last = 0, record = false, invalid = false;
+  let lapSplits = [], lastSplit = null, bestSplits = readSplits(storage, track.id, wet);
   function cross(gate, before, after) {
     const {point, tangent} = gate;
     const a = (before.x - point.x) * tangent.x + (before.z - point.z) * tangent.z;
@@ -101,8 +113,9 @@ export function makeTimer(track, storage, wet = false) {
   return {
     get best() { return best; }, get last() { return last; },
     get record() { return record; }, get invalid() { return invalid; },
+    get lastSplit() { return lastSplit; },
     elapsed(time) { return start === null ? null : time - start; },
-    reset() { start = null; next = 0; record = false; invalid = false; },
+    reset() { start = null; next = 0; record = false; invalid = false; lapSplits = []; lastSplit = null; },
     update(before, after, time, dt, offTrack) {
       if (start !== null && offTrack) invalid = true;
       const finish = cross(track.checkpoints[0], before, after);
@@ -110,10 +123,12 @@ export function makeTimer(track, storage, wet = false) {
         const crossingTime = time - dt * (1 - finish);
         if (start !== null && next === track.checkpoints.length && !invalid) {
           last = crossingTime - start;
-          record = !best || last < best;
+          record = !track.approximate && (!best || last < best);
           if (record) {
             best = last;
-            try { storage.setItem(key, String(best)); } catch { /* session record remains available */ }
+            writeStored(storage, key, String(best));
+            bestSplits = lapSplits.slice();
+            writeStored(storage, splitsKey(track.id, wet), JSON.stringify(bestSplits));
           }
         } else {
           record = false;
@@ -121,9 +136,22 @@ export function makeTimer(track, storage, wet = false) {
         start = crossingTime;
         invalid = false;
         next = 1;
-      } else if (start !== null && next < track.checkpoints.length &&
-          cross(track.checkpoints[next], before, after) !== null) {
-        next++;
+        lapSplits = [];
+        lastSplit = null;
+      } else if (start !== null && next < track.checkpoints.length) {
+        const fraction = cross(track.checkpoints[next], before, after);
+        if (fraction !== null) {
+          const split = time - dt * (1 - fraction) - start;
+          lapSplits[next - 1] = split;
+          const reference = bestSplits[next - 1];
+          lastSplit = {
+            index: next,
+            time: split,
+            delta: Number.isFinite(reference) ? split - reference : null,
+            at: time,
+          };
+          next++;
+        }
       }
     },
   };

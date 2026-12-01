@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 330 40" role="img" aria-label="Motor Lab Racing">
+  <g fill="#ffd433">
+    <polygon points="0,36 6,36 13,4 7,4"/>
+    <polygon points="10,36 16,36 23,4 17,4"/>
+    <polygon points="20,36 26,36 33,4 27,4"/>
+  </g>
+  <!-- Texto em fonte de sistema: converter para curvas antes de distribuir fora do projeto. -->
+  <text x="44" y="28" font-family="Avenir Next Condensed, Bahnschrift, Arial Narrow, sans-serif" font-size="26" font-weight="800" letter-spacing="2" fill="#f5eee0">MOTOR LAB RACING</text>
+</svg>

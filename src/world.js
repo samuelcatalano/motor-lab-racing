@@ -9,9 +9,11 @@ import { addWoodland } from './woodland.js';
 import { addPaddock } from './paddock-view.js';
 import { addTireTrail } from './tire-trail.js';
 import { addTracksideDetails } from './trackside-view.js';
+import { addStartGantry } from './start-gantry.js';
 import { activeFloodlightCount, addTrackLighting } from './track-lighting.js';
 import { addRain, addWaterBeading } from './weather-effects.js';
 import { createGaragePreview } from './garage-view.js';
+import { loadWorkshopProps } from './workshop-props.js';
 import { createWebGpuRenderer } from './webgpu-renderer.js';
 import {
   abs, attribute, cameraPosition, clamp, dFdx, dFdy, dot, exp, float, floor, fract, fwidth,
@@ -403,6 +405,37 @@ function wornRoadPaint(seed, anisotropy) {
   return map;
 }
 
+function fencePointClear(track, point, progress) {
+  const clearance = track.width / 2 + .35;
+  const localProgress = 6 / track.length;
+  for (let i = 0; i < track.samples.length; i++) {
+    const sampleProgress = i / track.count;
+    const delta = Math.abs(sampleProgress - progress);
+    if (Math.min(delta, 1 - delta) <= localProgress) continue;
+    const sample = track.samples[i];
+    if ((sample.x - point.x) ** 2 + (sample.z - point.z) ** 2 < clearance ** 2) return false;
+  }
+  return true;
+}
+
+function fenceSegmentClear(track, a, b, progress) {
+  const clearance = track.width / 2 + .35;
+  const clearanceSquared = clearance * clearance;
+  const localProgress = 6 / track.length;
+  const vx = b.x - a.x, vz = b.z - a.z;
+  const segmentLengthSquared = vx * vx + vz * vz;
+  for (let i = 0; i < track.samples.length; i++) {
+    const sampleProgress = i / track.count;
+    const delta = Math.abs(sampleProgress - progress);
+    if (Math.min(delta, 1 - delta) <= localProgress) continue;
+    const sample = track.samples[i];
+    const t = T.MathUtils.clamp(((sample.x - a.x) * vx + (sample.z - a.z) * vz) / segmentLengthSquared, 0, 1);
+    const dx = sample.x - (a.x + t * vx), dz = sample.z - (a.z + t * vz);
+    if (dx * dx + dz * dz < clearanceSquared) return false;
+  }
+  return true;
+}
+
 function circuit(scene, track, anisotropy, road, roadDetail, wetness, rainClock, reflections) {
   const half = track.width / 2;
   const asphalt = ribbon(scene, track,
@@ -479,23 +512,29 @@ function circuit(scene, track, anisotropy, road, roadDetail, wetness, rainClock,
   const posts = new T.InstancedMesh(new T.BoxGeometry(.14, 1.08, .15), steel, amount * 2);
   const rails = new T.InstancedMesh(new T.BoxGeometry(1, .21, .14), steel, amount * 2);
   const obj = new T.Object3D(), offset = half + 6.87;
+  let postCount = 0, railCount = 0;
   for (const side of [-1, 1]) {
     for (let i = 0; i < amount; i++) {
-      const id = (side === 1 ? amount : 0) + i;
-      const a = track.at(i / amount, offset * side).point;
+      const progress = i / amount;
+      const a = track.at(progress, offset * side).point;
       const b = track.at((i + 1) / amount, offset * side).point;
-      obj.position.set(a.x, .51, a.z);
-      obj.rotation.y = 0;
-      obj.scale.set(1, 1, 1);
-      obj.updateMatrix();
-      posts.setMatrixAt(id, obj.matrix);
+      if (fencePointClear(track, a, progress)) {
+        obj.position.set(a.x, .51, a.z);
+        obj.rotation.y = 0;
+        obj.scale.set(1, 1, 1);
+        obj.updateMatrix();
+        posts.setMatrixAt(postCount++, obj.matrix);
+      }
+      if (!fenceSegmentClear(track, a, b, progress + .5 / amount)) continue;
       obj.position.set((a.x + b.x) * .5, .72, (a.z + b.z) * .5);
       obj.rotation.y = -Math.atan2(b.z - a.z, b.x - a.x);
       obj.scale.x = a.distanceTo(b) + .03;
       obj.updateMatrix();
-      rails.setMatrixAt(id, obj.matrix);
+      rails.setMatrixAt(railCount++, obj.matrix);
     }
   }
+  posts.count = postCount;
+  rails.count = railCount;
   posts.castShadow = rails.castShadow = rails.receiveShadow = true;
   scene.add(posts, rails);
   tireBarriers(scene, track);
@@ -584,10 +623,10 @@ export async function createWorld(canvas, track, {
   });
   const sceneAssets = Promise.all([loadTrackFinishes(manager), kartBodyPromise, rendererPromise]);
   const garageManager = new T.LoadingManager();
-  const garageBodyPromise = garageCanvas ? loadGarageKartBody(garageManager) : Promise.resolve(null);
+  const garageBodyPromise = garageCanvas ? Promise.all([loadGarageKartBody(garageManager), loadWorkshopProps(garageManager)]) : Promise.resolve([null, null]);
   let garage;
   try {
-    const garageReady = Promise.all([rendererPromise, garageBodyPromise]).then(([renderer, garageBody]) => {
+    const garageReady = Promise.all([rendererPromise, garageBodyPromise]).then(([renderer, [garageBody, workshopProps]]) => {
       renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = T.PCFShadowMap;
@@ -595,7 +634,7 @@ export async function createWorld(canvas, track, {
       renderer.toneMappingExposure = 1.06;
       if (!garageCanvas || !loadingAssets) return;
       try {
-        garage = createGaragePreview(renderer, garageCanvas, garageBody, makeContactShadow(), initialHour, initialWet);
+        garage = createGaragePreview(renderer, garageCanvas, garageBody, makeContactShadow(), initialHour, initialWet, workshopProps);
         garage.render(performance.now());
         onGarageReady(garage);
       } catch (error) {
@@ -623,6 +662,7 @@ export async function createWorld(canvas, track, {
   const anisotropy = Math.min(8, renderer.getMaxAnisotropy());
   terrain(scene, track, anisotropy, forest, grass, Boolean(panorama?.photo));
   const asphalt=circuit(scene,track,anisotropy,road,roadDetail,wetnessNode,rainClockNode,lighting.reflections);
+  const startGantry = addStartGantry(scene, track);
   const contact = makeContactShadow();
   scene.add(contact);
   const kartView = buildKart(scene, kartBody);
@@ -691,6 +731,7 @@ export async function createWorld(canvas, track, {
     rainClockNode.value=rainClock.value;
     lighting.update(kart,camera,dt);
     rain.update(kart,dt);
+    startGantry.update(dt);
   }
   return {
     setConditions(hour,wet){
@@ -700,8 +741,10 @@ export async function createWorld(canvas, track, {
       contact.material.opacity=wet ? .86 : 1;
       lighting.set(hour,wet);
       rain.set(hour,wet);
+      startGantry.setNight(hour === 'night');
     },
     clearTireTrail() { tireTrail.reset(); },
+    setStartStage(stage) { startGantry.setStage(stage); },
     async prepareConditions(hour, wet, onProgress = () => {}, nextView = view) {
       this.setConditions(hour, wet);
       updateView(nextView.kart, 0, nextView.mode, true, nextView.lapTime, nextView.bestLap ?? '—');
@@ -718,6 +761,20 @@ export async function createWorld(canvas, track, {
     render(kart, dt, mode, snap = false, lapTime = '—', bestLap = '—') {
       updateView(kart, dt, mode, snap, lapTime, bestLap);
       renderer.render(scene, camera);
+    },
+    // Libera tudo que createWorld criou, para trocar de traçado sem recarregar a página.
+    dispose() {
+      window.removeEventListener('resize', resize);
+      garage?.dispose();
+      garage = undefined;
+      scene.traverse(object => {
+        object.geometry?.dispose();
+        for (const material of [].concat(object.material ?? [])) {
+          for (const value of Object.values(material)) if (value?.isTexture) value.dispose();
+          material.dispose();
+        }
+      });
+      renderer.dispose();
     },
   };
 }

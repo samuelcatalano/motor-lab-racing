@@ -11,6 +11,7 @@ export class WebGPUUnavailableError extends Error {
   constructor(cause) {
     super('Este jogo exige suporte a WebGPU neste navegador e dispositivo.', {cause});
     this.name = 'WebGPUUnavailableError';
+    this.code = 'webgpu-unavailable';
   }
 }
 
