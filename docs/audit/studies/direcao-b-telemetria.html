@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Estudo — Direção B, Racing Telemetry</title>
+<style>
+  :root {
+    --ink-950: #0b1220;
+    --ink-800: #1b2a3d;
+    --ink-600: #3a4d66;
+    --text-100: #e6edf3;
+    --text-400: #9aa9ba;
+    --accent: #ffc915;
+    --ok: #39d98a;
+    --alert: #ff5a4e;
+    --space-2: 8px;
+    --space-3: 16px;
+    --space-4: 24px;
+    --radius-sm: 2px;
+    --radius-md: 4px;
+    --radius-lg: 8px;
+    --font-display: "Barlow", "Avenir Next Condensed", "Arial Narrow", sans-serif;
+    --font-body: "IBM Plex Sans", "Avenir Next", system-ui, sans-serif;
+    --font-mono: "IBM Plex Mono", "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 32px;
+    background: var(--ink-950);
+    color: var(--text-100);
+    font-family: var(--font-body);
+    font-size: 16px;
+    line-height: 1.5;
+  }
+  h1, h2 { font-family: var(--font-display); margin: 0; letter-spacing: 0.02em; }
+  h1 { font-size: 40px; font-weight: 700; }
+  h2 { font-size: 20px; font-weight: 600; margin-bottom: var(--space-3); color: var(--text-100); }
+  .note { color: var(--text-400); font-size: 14px; }
+  .grid { display: grid; gap: var(--space-4); grid-template-columns: 1fr 1fr; margin-top: var(--space-4); }
+  section { background: var(--ink-800); border: 1px solid var(--ink-600); border-radius: var(--radius-lg); padding: var(--space-4); }
+  .swatches { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-2); }
+  .swatch { border-radius: var(--radius-md); overflow: hidden; border: 1px solid var(--ink-600); }
+  .swatch div { height: 56px; }
+  .swatch span { display: block; padding: 8px 12px; font: 12px/1.3 var(--font-mono); background: var(--ink-950); color: var(--text-400); }
+  .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+  .label { font: 600 12px/1.2 var(--font-body); letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-400); }
+
+  /* HUD de corrida */
+  .hud { position: relative; height: 340px; border-radius: var(--radius-lg); background:
+    linear-gradient(180deg, #1d2d44 0%, #0f1a2b 60%, #0b1220 100%); overflow: hidden; }
+  .lapcards { position: absolute; top: 16px; left: 16px; display: grid; grid-template-columns: repeat(3, 1fr);
+    background: rgba(11, 18, 32, 0.9); border: 1px solid var(--ink-600); border-radius: var(--radius-md); min-width: 360px; }
+  .lapcard { padding: 12px 14px; border-right: 1px solid var(--ink-600); }
+  .lapcard:last-child { border-right: 0; }
+  .lapcard .v { font: 500 22px/1.2 var(--font-mono); margin-top: 4px; }
+  .lapcard.current { border-top: 2px solid var(--accent); }
+  .lapcard .delta { font: 500 12px/1.2 var(--font-mono); color: var(--ok); }
+  .chip { position: absolute; top: 110px; left: 16px; font: 500 13px/1 var(--font-mono); padding: 8px 12px;
+    background: var(--ink-950); border: 1px solid var(--ink-600); border-radius: var(--radius-sm); color: var(--text-100); }
+  .hint { position: absolute; top: 146px; left: 16px; font: 600 14px/1.2 var(--font-body); padding: 10px 14px;
+    background: transparent; border: 1px solid var(--accent); border-radius: var(--radius-sm); color: var(--accent); }
+  .camera { position: absolute; top: 16px; right: 16px; font: 500 13px/1 var(--font-body); padding: 10px 14px;
+    background: rgba(11, 18, 32, 0.9); border: 1px solid var(--ink-600); border-radius: var(--radius-md); color: var(--text-100); }
+  .minimap { position: absolute; right: 16px; bottom: 16px; width: 180px; height: 120px; background: rgba(11, 18, 32, 0.9);
+    border: 1px solid var(--ink-600); border-radius: var(--radius-md); }
+  .speed { position: absolute; right: 16px; bottom: 150px; text-align: right; }
+  .speed .n { font: 600 64px/1 var(--font-mono); color: var(--text-100); }
+  .speed .u { font: 500 13px/1 var(--font-body); color: var(--text-400); }
+
+  /* Cockpit */
+  .dash { width: 260px; margin: 0 auto; background: var(--ink-950); border: 2px solid var(--ink-600); border-radius: var(--radius-md);
+    padding: 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .dash .cell { background: var(--ink-800); border-radius: var(--radius-sm); padding: 8px 12px; }
+  .dash .big { font: 600 40px/1 var(--font-mono); color: var(--text-100); }
+  .dash .small { font: 500 12px/1.2 var(--font-body); color: var(--text-400); }
+
+  /* Garagem */
+  .panel { width: 320px; background: var(--ink-950); border: 1px solid var(--ink-600); border-radius: var(--radius-lg); padding: var(--space-3); }
+  .select { display: flex; justify-content: space-between; align-items: center; height: 44px; padding: 0 12px;
+    background: var(--ink-800); border: 1px solid var(--ink-600); border-radius: var(--radius-md); font: 500 16px/1 var(--font-body); margin-top: 8px; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); margin-top: var(--space-3); }
+  .primary { display: flex; justify-content: space-between; align-items: center; height: 48px; padding: 0 16px; margin-top: var(--space-3);
+    background: var(--accent); color: var(--ink-950); border-radius: var(--radius-md); font: 700 16px/1 var(--font-display); letter-spacing: 0.04em; }
+  .secondary { height: 44px; display: flex; align-items: center; padding: 0 12px; margin-top: var(--space-2);
+    background: transparent; border: 1px solid var(--ink-600); color: var(--text-100); border-radius: var(--radius-md); font: 500 14px/1 var(--font-body); }
+  .errorcard { margin-top: var(--space-3); padding: 16px; border: 1px solid var(--alert); background: var(--ink-800); border-radius: var(--radius-md); font: 500 14px/1.4 var(--font-body); }
+
+  /* Tipografia */
+  .scale div { margin: 6px 0; color: var(--text-100); }
+  .scale .t-xs { font: 500 12px/1.4 var(--font-body); color: var(--text-400); }
+  .scale .t-sm { font: 500 14px/1.4 var(--font-body); }
+  .scale .t-md { font: 500 16px/1.4 var(--font-body); }
+  .scale .t-lg { font: 600 20px/1.3 var(--font-body); }
+  .scale .t-xl { font: 700 28px/1.2 var(--font-display); }
+  .scale .t-2xl { font: 700 40px/1.1 var(--font-display); }
+  .scale .num { font: 500 22px/1.2 var(--font-mono); }
+
+  footer { margin-top: var(--space-4); color: var(--text-400); font-size: 13px; }
+</style>
+</head>
+<body>
+
+<h1>Racing Telemetry — estudo de direção</h1>
+<p class="note">Estudo em HTML e CSS para validar paleta, hierarquia e composição antes de aplicar no jogo. Fontes de display e de corpo são propostas; sem carregamento externo, o navegador usa a alternativa de sistema. Nenhum arquivo de produção foi alterado.</p>
+
+<div class="grid">
+  <section>
+    <h2>Paleta (HEX)</h2>
+    <div class="swatches">
+      <div class="swatch"><div style="background:#0b1220"></div><span>ink-950 #0B1220<br>fundo</span></div>
+      <div class="swatch"><div style="background:#1b2a3d"></div><span>ink-800 #1B2A3D<br>superfície</span></div>
+      <div class="swatch"><div style="background:#3a4d66"></div><span>ink-600 #3A4D66<br>borda</span></div>
+      <div class="swatch"><div style="background:#e6edf3"></div><span>text-100 #E6EDF3<br>texto</span></div>
+      <div class="swatch"><div style="background:#9aa9ba"></div><span>text-400 #9AA9BA<br>rótulo</span></div>
+      <div class="swatch"><div style="background:#ffc915"></div><span>accent #FFC915<br>ação e recorde (único sólido)</span></div>
+      <div class="swatch"><div style="background:#39d98a"></div><span>ok #39D98A<br>ganho</span></div>
+      <div class="swatch"><div style="background:#ff5a4e"></div><span>alerta #FF5A4E<br>inválida, erro</span></div>
+    </div>
+    <p class="note">Nenhum #000. Acento sólido em um único elemento por tela; o restante do acento é contorno.</p>
+  </section>
+
+  <section>
+    <h2>Escala tipográfica</h2>
+    <div class="scale">
+      <div class="t-2xl">MOTOR LAB RACING</div>
+      <div class="t-xl">Garagem · Vale do Cedro</div>
+      <div class="t-lg">Contra o relógio · 564 m</div>
+      <div class="t-md">Cruze a linha para iniciar a volta.</div>
+      <div class="t-sm">Acelerar / frear · Direção · Câmera</div>
+      <div class="t-xs">Piso de 12 px para qualquer rótulo visível</div>
+      <div class="num">00:37.809 · 000 km/h</div>
+    </div>
+  </section>
+
+  <section style="grid-column: span 2;">
+    <h2>HUD de corrida — câmera traseira (proposta)</h2>
+    <div class="hud">
+      <div class="lapcards">
+        <div class="lapcard current"><div class="label">Volta atual</div><div class="v">00:37.809</div></div>
+        <div class="lapcard"><div class="label">Última</div><div class="v">00:38.120</div></div>
+        <div class="lapcard"><div class="label">Melhor</div><div class="v">00:36.911</div><div class="delta">▲ 0.412 em relação à última</div></div>
+      </div>
+      <div class="chip">Dia · Céu aberto</div>
+      <div class="hint">Cruze a linha para iniciar a volta</div>
+      <div class="camera">Câmera: Traseira próxima</div>
+      <div class="speed"><div class="n">064</div><div class="u">km/h</div></div>
+      <svg class="minimap" viewBox="0 0 180 120" aria-label="Silhueta do traçado">
+        <path d="M24 70 C18 40, 60 22, 96 30 C130 36, 156 22, 160 52 C164 82, 128 96, 104 84 C86 76, 78 100, 52 98 C30 96, 28 86, 24 70 Z"
+              fill="none" stroke="#e6edf3" stroke-width="2" stroke-linejoin="round"/>
+        <circle cx="24" cy="70" r="4" fill="#ffc915"/>
+        <circle cx="96" cy="30" r="3" fill="#9aa9ba"/>
+      </svg>
+    </div>
+    <p class="note">Mudanças: velocidade em um só lugar; câmera com nome visível; dica com contorno (não preenchimento); melhor volta com delta em verde; minimapa com silhueta do traçado e linha de chegada em acento.</p>
+  </section>
+
+  <section>
+    <h2>Visão do piloto — mostrador único</h2>
+    <div class="dash">
+      <div class="cell"><div class="small">km/h</div><div class="big">064</div></div>
+      <div class="cell"><div class="small">Volta</div><div class="big" style="font-size:26px">00:37.8</div></div>
+      <div class="cell" style="grid-column: span 2;"><div class="small">Melhor</div><div class="mono" style="font-size:20px">00:36.911</div></div>
+    </div>
+    <p class="note" style="margin-top:12px">Sem HUD superior nesta câmera: uma leitura de velocidade e uma de volta (GX-05).</p>
+  </section>
+
+  <section>
+    <h2>Garagem — painel e estados</h2>
+    <div class="panel">
+      <div class="label">Traçado</div>
+      <div class="select"><span>Vale do Cedro</span><span>⌄</span></div>
+      <div class="row">
+        <div><div class="label">Clima</div><div class="select" style="margin-top:6px"><span>Céu aberto</span><span>⌄</span></div></div>
+        <div><div class="label">Horário</div><div class="select" style="margin-top:6px"><span>Final da tarde</span><span>⌄</span></div></div>
+      </div>
+      <div class="primary"><span>ENTRAR NA PISTA</span><span>→</span></div>
+      <div class="row">
+        <div class="secondary">Nova sessão</div>
+        <div class="secondary">Voltar à garagem</div>
+      </div>
+      <div class="errorcard">Erro de WebGPU: este navegador não exibe a cena. Use uma versão atual do Chrome em um dispositivo com WebGPU.</div>
+    </div>
+    <p class="note" style="margin-top:12px">Um acento sólido por tela. No erro, seletores e CTA desaparecem; a mensagem traz a ação de recuperação.</p>
+  </section>
+</div>
+
+<footer>Estudo gerado para a auditoria de Motor Lab Racing. Valores de contraste e alvos conforme DESIGN-SYSTEM-AUDIT.md (alvo mínimo 44 px, piso de 12 px).</footer>
+</body>
+</html>
