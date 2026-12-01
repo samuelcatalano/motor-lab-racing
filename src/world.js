@@ -11,8 +11,9 @@ import { addTireTrail } from './tire-trail.js';
 import { addTracksideDetails } from './trackside-view.js';
 import { addStartGantry } from './start-gantry.js';
 import { loadBarrierTyres } from './barrier-tyres.js';
-import { addTrackLighting } from './track-lighting.js';
-import { addRain, addWaterBeading } from './weather-effects.js';
+import { addTrackLighting, fadeSeconds } from './track-lighting.js';
+import { addRain, addWaterBeading, approach } from './weather-effects.js';
+import { times } from './conditions.js';
 import { createGaragePreview } from './garage-view.js';
 import { loadWorkshopProps } from './workshop-props.js';
 import { createWebGpuRenderer } from './webgpu-renderer.js';
@@ -824,6 +825,48 @@ export async function createWorld(canvas, track, {
   window.addEventListener('resize', resize);
   resize();
   const view = {kart:spawn(track), mode:0, lapTime:'—', bestLap:'—'};
+  // Umidade só visual: o valor exibido anda até o alvo a cada quadro (a física usa wet direto, em main.js).
+  let wetTarget=0, wetSeconds=1;
+  function showWetness(value) {
+    wetness.value=wetnessNode.value=value;
+    asphalt.envMapIntensity=.43+(.81-.43)*value;
+    contact.material.opacity=1-(1-.86)*value;
+  }
+  // Avança só as transições de clima e hora (luz, umidade, chuva), sem mexer em kart, câmera ou gotas.
+  function settle(dt) {
+    if (wetness.value!==wetTarget) showWetness(approach(wetness.value,wetTarget,dt/wetSeconds));
+    lighting.step(dt);
+    rain.fade(dt);
+  }
+  function applyConditions(hour,wet,snap) {
+    wetTarget=Number(wet);
+    wetSeconds=fadeSeconds();
+    if (snap) showWetness(wetTarget);
+    lighting.set(hour,wet,snap);
+    rain.set(hour,wet,snap);
+    startGantry.setNight(hour === 'night');
+  }
+  // desired = última condição pedida por main.js; foreign = a pré-carga deixou outra condição aplicada.
+  let desired={hour:initialHour,wet:initialWet}, foreign=false;
+  async function compile(nextView, onProgress = () => {}) {
+    updateView(nextView.kart, 0, nextView.mode, true, nextView.lapTime, nextView.bestLap ?? '—');
+    onProgress({stage:'pipelines'});
+    let active = true;
+    // compileAsync só compila o que está no frustum; sem o culling, o cenário fora da câmera
+    // também ganha pipelines agora, em vez de surgir aos pedaços quando o kart se move.
+    const culled = [];
+    scene.traverse(object => {
+      if (object.frustumCulled) { culled.push(object); object.frustumCulled = false; }
+    });
+    try {
+      await renderer.compileAsync(scene, camera, null, ({loaded, total}) => {
+        if (active) onProgress({stage:'pipelines', progress:loaded, total});
+      });
+    } finally {
+      active = false;
+      culled.forEach(object => { object.frustumCulled = true; });
+    }
+  }
   function updateView(kart, dt, mode, snap, lapTime, bestLap) {
     view.kart = kart;
     view.mode = mode;
@@ -871,43 +914,49 @@ export async function createWorld(canvas, track, {
     camera.lookAt(look);
     rainClock.value+=dt;
     rainClockNode.value=rainClock.value;
+    settle(dt);
     lighting.update(kart,camera,dt);
     rain.update(kart,dt);
     startGantry.update(dt);
   }
   return {
-    setConditions(hour,wet){
-      wetness.value=Number(wet);
-      wetnessNode.value=Number(wet);
-      asphalt.envMapIntensity=wet ? .81 : .43;
-      contact.material.opacity=wet ? .86 : 1;
-      lighting.set(hour,wet);
-      rain.set(hour,wet);
-      startGantry.setNight(hour === 'night');
+    // Interpola até a nova condição (~1,1 s); snap aplica direto, sem transição visível.
+    setConditions(hour,wet,snap=false){
+      desired={hour,wet};
+      foreign=false;
+      applyConditions(hour,wet,snap);
     },
+    // Verdadeiro enquanto luz, umidade ou chuva ainda caminham até o alvo.
+    get transitioning() { return lighting.transitioning || rain.fading || wetness.value!==wetTarget; },
+    // Avança as transições sem desenhar (main.js usa com o jogo pausado, sem mover o kart).
+    settle,
     clearTireTrail() { tireTrail.reset(); },
     setStartStage(stage) { startGantry.setStage(stage); },
     async prepareConditions(hour, wet, onProgress = () => {}, nextView = view) {
-      this.setConditions(hour, wet);
-      updateView(nextView.kart, 0, nextView.mode, true, nextView.lapTime, nextView.bestLap ?? '—');
-      onProgress({stage:'pipelines'});
-      let active = true;
-      // compileAsync só compila o que está no frustum; sem o culling, o cenário fora da câmera
-      // também ganha pipelines agora, em vez de surgir aos pedaços quando o kart se move.
-      const culled = [];
-      scene.traverse(object => {
-        if (object.frustumCulled) { culled.push(object); object.frustumCulled = false; }
-      });
+      this.setConditions(hour, wet, true);
+      await compile(nextView, onProgress);
+    },
+    // Pré-carga única em segundo plano: compila as seis combinações (hora × clima) aplicadas sem
+    // transição e, no fim, volta direto à condição pedida. keepGoing() falso interrompe entre etapas.
+    async preloadConditions(keepGoing = () => true) {
       try {
-        await renderer.compileAsync(scene, camera, null, ({loaded, total}) => {
-          if (active) onProgress({stage:'pipelines', progress:loaded, total});
-        });
+        for (const hour of Object.keys(times)) for (const wet of [false, true]) {
+          if (!keepGoing()) return;
+          applyConditions(hour, wet, true);
+          foreign = true;
+          await compile(view);
+        }
       } finally {
-        active = false;
-        culled.forEach(object => { object.frustumCulled = true; });
+        if (foreign) applyConditions(desired.hour, desired.wet, true);
+        foreign = false;
       }
     },
     render(kart, dt, mode, snap = false, lapTime = '—', bestLap = '—') {
+      // Nunca desenha a combinação da pré-carga: volta à condição pedida antes do quadro.
+      if (foreign) {
+        applyConditions(desired.hour, desired.wet, true);
+        foreign = false;
+      }
       updateView(kart, dt, mode, snap, lapTime, bestLap);
       renderer.render(scene, camera);
     },

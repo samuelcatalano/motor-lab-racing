@@ -40,7 +40,8 @@ main[data-pre-grid][data-garage-ready="true"] #garage { visibility: visible; }
   letter-spacing: .06em;
 }
 .audio-settings { position: relative; pointer-events: auto; }
-.audio-settings > summary { cursor: pointer; list-style: none; }
+/* Flex centraliza o texto e o ícone; sem isso, o SVG na linha de base empurra "Áudio" para cima. */
+.audio-settings > summary { cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: center; }
 .audio-settings > summary::-webkit-details-marker { display: none; }
 .audio-settings > summary span { margin-left: .5em; color: var(--text-soft); }
 .audio-settings > summary:hover, .audio-settings[open] > summary { border-color: var(--accent); }

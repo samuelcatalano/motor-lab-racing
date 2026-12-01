@@ -5,6 +5,12 @@ import {
   sin, smoothstep, uniform, vec2, vec3,
 } from 'three/tsl';
 import { random } from './surfaces.js';
+import { fadeSeconds } from './track-lighting.js';
+
+// Leva value até target andando no máximo step (sem passar do alvo).
+export function approach(value,target,step) {
+  return value<target ? Math.min(target,value+step) : Math.max(target,value-step);
+}
 
 export function addRain(scene, trackSeed) {
   const amount=1400;
@@ -38,12 +44,23 @@ export function addRain(scene, trackSeed) {
   rain.renderOrder=6;
   scene.add(rain);
   const wrap=value=>value < -extent ? value+extent*2 : value > extent ? value-extent*2 : value;
-  let x,z;
+  let x,z,target=0,brightness=.98,seconds=1;
   return {
-    set(hour,wet){
-      rain.visible=wet;
-      rainAmount.value=Number(wet);
-      nightBrightness.value=hour==='night'?.87:.98;
+    // Só guarda o alvo; fade() leva a intensidade até ele. snap aplica direto (pré-carga).
+    set(hour,wet,snap=false){
+      target=Number(wet);
+      brightness=hour==='night'?.87:.98;
+      seconds=fadeSeconds();
+      if(snap){rainAmount.value=target;nightBrightness.value=brightness;}
+      rain.visible=rainAmount.value>0 || target>0;
+    },
+    get fading(){ return rainAmount.value!==target || nightBrightness.value!==brightness; },
+    // Intensidade de 0 a 1 em ritmo constante, partindo do valor atual; some só quando chega a zero.
+    fade(dt){
+      const step=dt/seconds;
+      rainAmount.value=approach(rainAmount.value,target,step);
+      nightBrightness.value=approach(nightBrightness.value,brightness,step*.11);
+      rain.visible=rainAmount.value>0 || target>0;
     },
     update(kart,dt){
       if(!rain.visible){x=undefined;return;}

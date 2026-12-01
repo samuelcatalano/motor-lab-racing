@@ -69,7 +69,7 @@ export function makeSound(options = {}) {
   if (!Object.hasOwn(options, 'storage')) {
     try { storage = globalThis.localStorage; } catch { storage = null; }
   }
-  let ctx, tires, rainLevel, rainTone, masterBus, musicBus, sfxBus, ambientBus, garageBus, garageTone, garageLevel, garageRainLevel;
+  let ctx, tires, rainLevel, rainTone, masterBus, musicBus, sfxBus, ambientBus, garageBus, garageTone, garageLevel, garageRainLevel, garageFilter, reactorLevel;
   let menuEngineGain, menuEngineSource = null, menuEngineBuffer = null, menuEngineLoad = null;
   let menuEngineLoopStart = 0, menuEngineLoopEnd = 0;
   let raceAudioSource = null, raceAudioBuffer = null, raceAudioLoad = null, raceAudioGain = null;
@@ -77,6 +77,15 @@ export function makeSound(options = {}) {
   let settings = normalizeSettings();
   let mode = 'menu';
   let wet = false;
+  let hour = 'day';
+  // Alvos do áudio ambiente da garagem por hora: ruído seco/molhado, corte do filtro,
+  // zumbido do reator (só à noite) e fator da chuva no telhado (noite ~25% mais presente).
+  const GARAGE_MIX = Object.freeze({
+    day:   {dry:.012,  wet:.006,  cutoff:260, hum:0,    rain:1},
+    dusk:  {dry:.0096, wet:.0048, cutoff:220, hum:0,    rain:1},
+    night: {dry:.007,  wet:.0035, cutoff:200, hum:.0012, rain:1.25}
+  });
+  const CONDITION_TAU = .25; // ~98% em 4τ = 1,0 s, igual para clima e hora
   try { const saved = readStored(storage, soundKey(), SOUND_LEGACY_KEYS); if (saved) settings = normalizeSettings(JSON.parse(saved)); } catch { /* Audio preferences are optional. */ }
 
   function ramp(param, value, now = ctx?.currentTime ?? 0, seconds = .16) {
@@ -230,6 +239,19 @@ export function makeSound(options = {}) {
   function persist() {
     try { writeStored(storage, soundKey(), JSON.stringify(settings)); } catch { /* Audio preferences are optional. */ }
   }
+  function garageMix() {
+    const m = GARAGE_MIX[hour];
+    return {level: wet ? m.wet : m.dry, cutoff: m.cutoff, hum: m.hum, rain: wet ? .012 * m.rain : 0};
+  }
+  // Aplica hora e clima a partir do valor atual (cancelScheduledValues + setTargetAtTime), sem empilhar.
+  function applyConditions() {
+    if (!ctx || !garageLevel) return;
+    const now = ctx.currentTime, m = garageMix();
+    parameter(garageLevel.gain, m.level, now, CONDITION_TAU);
+    parameter(garageFilter.frequency, m.cutoff, now, CONDITION_TAU);
+    parameter(reactorLevel.gain, m.hum, now, CONDITION_TAU);
+    parameter(garageRainLevel.gain, m.rain, now, CONDITION_TAU);
+  }
   function createAudio() {
     const Audio = globalThis.AudioContext || globalThis.webkitAudioContext;
     if (!Audio) return;
@@ -268,11 +290,11 @@ export function makeSound(options = {}) {
     const garageNoise = ctx.createBufferSource();
     garageNoise.buffer = noise;
     garageNoise.loop = true;
-    const garageFilter = ctx.createBiquadFilter();
+    garageFilter = ctx.createBiquadFilter();
     garageFilter.type = 'lowpass';
     garageFilter.frequency.value = 260;
     garageLevel = ctx.createGain();
-    garageLevel.gain.value = wet ? .006 : .012;
+    garageLevel.gain.value = garageMix().level;
     garageTone = ctx.createOscillator();
     garageTone.type = 'sine';
     garageTone.frequency.value = 48;
@@ -280,6 +302,20 @@ export function makeSound(options = {}) {
     humLevel.gain.value = .002;
     garageNoise.connect(garageFilter).connect(garageLevel).connect(garageBus);
     garageTone.connect(humLevel).connect(garageBus);
+    // Zumbido elétrico dos refletores: 100 Hz + harmônico de 200 Hz, ganho próprio que sobe à noite.
+    reactorLevel = ctx.createGain();
+    reactorLevel.gain.value = garageMix().hum;
+    for (const [freq, share] of [[100, 1], [200, .5]]) {
+      const reactor = ctx.createOscillator();
+      const part = ctx.createGain();
+      reactor.type = 'sine';
+      reactor.frequency.value = freq;
+      part.gain.value = share;
+      reactor.connect(part).connect(reactorLevel);
+      reactor.start();
+    }
+    reactorLevel.connect(garageBus);
+    garageFilter.frequency.value = garageMix().cutoff;
     garageNoise.start();
     garageTone.start();
 
@@ -290,7 +326,7 @@ export function makeSound(options = {}) {
     garageRainFilter.type = 'lowpass';
     garageRainFilter.frequency.value = 1250;
     garageRainLevel = ctx.createGain();
-    garageRainLevel.gain.value = wet ? .012 : 0;
+    garageRainLevel.gain.value = garageMix().rain;
     garageRain.connect(garageRainFilter).connect(garageRainLevel).connect(garageBus);
     garageRain.start();
 
@@ -327,13 +363,12 @@ export function makeSound(options = {}) {
     },
     toggle() { return this.configure({muted:!settings.muted}); },
     setMode,
-    setWeather(value) {
+    setConditions(nextHour, value) {
+      if (GARAGE_MIX[nextHour]) hour = nextHour;
       wet = Boolean(value);
-      if (garageLevel && ctx) {
-        parameter(garageLevel.gain, wet ? .006 : .012, ctx.currentTime, .2);
-        parameter(garageRainLevel.gain, wet ? .012 : 0, ctx.currentTime, .35);
-      }
+      applyConditions(); // antes de activate() só guarda o estado; createAudio() o aplica
     },
+    setWeather(value) { sound.setConditions(hour, value); },
     playUiCue(name = 'select') {
       if (!ctx || settings.muted || !settings.sfx) return;
       const now = ctx.currentTime;

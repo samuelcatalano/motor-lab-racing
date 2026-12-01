@@ -50,7 +50,7 @@ function completeLoadingSteps() {
 function syncPreGridConditions(nextWet = wet, nextHour = hour) {
   preGridRoot.dataset.weather = nextWet ? 'rain' : 'clear';
   preGridRoot.dataset.period = nextHour;
-  sound.setWeather(nextWet);
+  sound.setConditions(nextHour, nextWet);
 }
 syncPreGridConditions();
 let conditionsBusy = true;
@@ -203,7 +203,8 @@ function reset(nextKart = spawn(track)) {
   accumulator = 0;
 }
 function applyConditions() {
-  world?.setConditions(hour, wet);
+  // Na garagem a pista não aparece: aplica direto, sem transição; com a pista na tela (pausa) interpola.
+  world?.setConditions(hour, wet, preGridRoot.hasAttribute('data-pre-grid'));
   garage?.setConditions(hour, wet);
   syncPreGridConditions();
   setText('conditions-hud', periodNames[hour] + ' · ' + (wet ? 'Chuva' : 'Céu aberto'));
@@ -313,70 +314,40 @@ function setConditionsBusy(busy) {
   get('restart').disabled = busy;
   get('return-garage').disabled = busy;
 }
-async function changeConditions(nextHour, nextWet, preparing) {
-  syncPickers();
-  if (!world || conditionsBusy || (nextHour === hour && nextWet === wet)) return;
-  sound.playUiCue('select');
+// Troca de clima ou hora sem tela de carregamento e sem bloquear os seletores: o novo alvo substitui
+// o anterior e a pista interpola a partir do que está na tela. Os pipelines já vêm da pré-carga.
+function changeConditions(nextHour, nextWet) {
+  if (!world || (nextHour === hour && nextWet === wet)) {
+    syncPickers();
+    return;
+  }
   const previous = {hour, wet, kart, timer};
-  const weatherChanged = nextWet !== wet;
-  const candidateKart = weatherChanged ? spawn(track) : kart;
-  const focusedControl = document.activeElement;
-  setConditionsBusy(true);
-  preGridRoot.toggleAttribute('data-refreshing', true);
-  showLoading(preparing + '…');
-  weatherPicker.set(nextWet ? 'rain' : 'clear');
-  hourPicker.set(nextHour);
-  syncPreGridConditions(nextWet, nextHour);
-  garage?.setConditions(nextHour, nextWet);
   try {
-    await afterPaint();
-    await world.prepareConditions(nextHour, nextWet, progress => loadingProgress(progress, preparing), {
-      kart:candidateKart, mode:camera, lapTime:weatherChanged ? '—' : format(timer.elapsed(time)),
-      bestLap:format(timer.best),
-    });
+    const weatherChanged = nextWet !== wet;
     hour = nextHour;
     wet = nextWet;
     if (weatherChanged) {
       timer = makeTimer(track, storage, wet);
-      reset(candidateKart);
+      reset(spawn(track));
     }
     applyConditions();
-    world?.render(kart, 0, camera, true, format(timer.elapsed(time)));
-    snap = false;
     syncPickers();
     rememberConditions();
     sound.playUiCue('confirm');
-    await afterPaint();
-    showMenuReady();
   } catch (error) {
+    // Só falha real de código: volta à seleção anterior, sem overlay.
+    console.error('Não foi possível aplicar a condição; a seleção anterior foi mantida.', error);
     ({hour, wet, kart, timer} = previous);
-    applyConditions();
-    syncPickers();
     try {
-      world?.render(kart, 0, camera, true, format(timer.elapsed(time)), format(timer.best));
-      snap = false;
+      applyConditions();
     } catch (restoreError) {
-      console.error('Não foi possível redesenhar a condição anterior', restoreError);
+      console.error('Não foi possível restaurar a condição anterior', restoreError);
     }
-    showLoading('Não foi possível preparar a condição. A seleção anterior foi mantida. Tente novamente.', true);
-    document.querySelector('main').dataset.ready = 'true';
-    setLoadingStep('track', 'complete');
-    get('loading-track').hidden = true;
-    console.error(error);
-  } finally {
-    preGridRoot.removeAttribute('data-refreshing');
-    setConditionsBusy(false);
-    if ((focusedControl === weatherControl || focusedControl === hourControl) &&
-        document.activeElement === document.body) focusedControl.focus({preventScroll:true});
+    syncPickers();
   }
 }
-weatherControl.addEventListener('change', () => {
-  const rain = weatherControl.value === 'rain';
-  void changeConditions(hour, rain, rain ? 'Preparando chuva' : 'Preparando pista seca');
-});
-hourControl.addEventListener('change', () => {
-  void changeConditions(hourControl.value, wet, 'Preparando iluminação');
-});
+weatherControl.addEventListener('change', () => changeConditions(hour, weatherControl.value === 'rain'));
+hourControl.addEventListener('change', () => changeConditions(hourControl.value, wet));
 function mode(next) {
   if (next === 'drive' && conditionsBusy) return;
   state = next;
@@ -679,8 +650,10 @@ function frame(now) {
     snap = false;
   } else {
     sound.update(false, 0, 0);
-    if (snap && !conditionsBusy) {
-      world?.render(kart, 0, camera, true, format(timer.elapsed(time)));
+    // Pausado, a pista continua visível: segue desenhando enquanto a troca de condição interpola.
+    if (world && !conditionsBusy && (snap || world.transitioning)) {
+      if (!snap) world.settle(dt);
+      world.render(kart, 0, camera, snap, format(timer.elapsed(time)));
       snap = false;
     }
   }
@@ -723,6 +696,7 @@ async function startGame({inPlace = false} = {}) {
       reset();
       mode('drive');
     }
+    preloadConditions();
     return true;
   } catch (error) {
     initializing = false;
@@ -744,6 +718,17 @@ async function startGame({inPlace = false} = {}) {
     console.error(error);
     return false;
   }
+}
+
+// Pré-carga única, depois do primeiro quadro, só na garagem (a pista não está na tela): compila as seis
+// condições para a primeira troca real não travar. Falha só vai para o console.
+function preloadConditions() {
+  const preloading = world;
+  const keepGoing = () => world === preloading && state === 'menu';
+  if (!keepGoing()) return;
+  afterPaint()
+    .then(() => keepGoing() && preloading.preloadConditions(keepGoing))
+    .catch(error => console.warn('A pré-carga das condições falhou; segue sem ela.', error));
 }
 
 function replaceCanvas(id) {

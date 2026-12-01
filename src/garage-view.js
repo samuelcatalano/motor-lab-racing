@@ -1,6 +1,6 @@
 import * as T from 'three/webgpu';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
-import { dot, float, mix, reflector, smoothstep, texture, uniform, uv, vec2, vec3 } from 'three/tsl';
+import { abs, dot, float, mix, positionWorld, reflector, sin, smoothstep, step, texture, uniform, uv, vec2, vec3 } from 'three/tsl';
 import { buildKart } from './kart-view.js';
 import { random, surfaceMaps } from './surfaces.js';
 import { times } from './conditions.js';
@@ -193,6 +193,7 @@ function buildWorkshop(scene, renderer) {
   lanePaint.rotation.x = -Math.PI / 2;
   lanePaint.position.set(0, .003, portalZ + bayDepth / 2);
   lanePaint.receiveShadow = true;
+  lanePaint.renderOrder = -1; // Antes da poça do portão, que é transparente e fica por cima.
   scene.add(lanePaint);
 
   box(ceiling, 0, 3.45, .6, 13, .26, 8.5);
@@ -444,6 +445,111 @@ function buildExhaustVapor(scene, count = 16) {
   };
 }
 
+// Halo dos refletores do pátio: um sprite aditivo por luminária, só de noite e mais aberto na chuva.
+function buildFloodHalos(scene) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  const glow = ctx.createRadialGradient(64, 64, 0, 64, 64, 63);
+  glow.addColorStop(0, 'rgba(255,255,255,1)');
+  glow.addColorStop(.12, 'rgba(255,255,255,.55)');
+  glow.addColorStop(.45, 'rgba(255,255,255,.12)');
+  glow.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, 128, 128);
+  const map = new T.CanvasTexture(canvas);
+  const material = new T.SpriteMaterial({map, color:0xffdcaa, transparent:true, opacity:0, depthWrite:false, blending:T.AdditiveBlending, toneMapped:false, fog:false});
+  const sprites = [-15.4, -4.8, 7.2].map(x => {
+    const sprite = new T.Sprite(material);
+    sprite.position.set(x, 4.1, -14.6);
+    scene.add(sprite);
+    return sprite;
+  });
+  return {
+    update(night, wetness) {
+      material.opacity = night * (.42 + .38 * wetness);
+      const size = 1.9 + 1.3 * wetness;
+      for (const sprite of sprites) {
+        sprite.visible = night > .01;
+        sprite.scale.setScalar(size);
+      }
+    },
+    dispose() {
+      material.dispose();
+      map.dispose();
+    },
+  };
+}
+
+// Calor do fim de tarde no piso: uma faixa quente que entra pelo vão do portão e corta o chão até o kart.
+// É um decal aditivo, não uma luz: não ilumina a parede do banner nem projeta sombra, e custa só um plano.
+function buildSunBeam(scene) {
+  const strength = uniform(0);
+  const rel = positionWorld.xz.sub(vec2(1.35, portalZ));
+  const along = dot(rel, vec2(-.555, .832)); // eixo do raio, do vão para dentro
+  const across = dot(rel, vec2(.832, .555)); // distância perpendicular ao eixo
+  const halfWidth = float(.55).add(along.mul(.18));
+  const band = float(1).sub(smoothstep(halfWidth.mul(.45), halfWidth, abs(across)));
+  const reach = smoothstep(-.2, 1.1, along).mul(float(1).sub(smoothstep(4.6, 7.4, along)));
+  const inside = step(portalZ, positionWorld.z);
+  const material = new T.MeshBasicNodeMaterial({transparent:true, depthWrite:false, blending:T.AdditiveBlending, fog:false});
+  material.colorNode = vec3(1, .46, .16);
+  material.opacityNode = band.mul(reach).mul(inside).mul(strength);
+  const geometry = new T.PlaneGeometry(12, 12);
+  geometry.rotateX(-Math.PI / 2);
+  const beam = new T.Mesh(geometry, material);
+  beam.position.set(-1.2, .009, -1);
+  scene.add(beam);
+  return {
+    update(dusk, wetness) { strength.value = dusk * (1 - .7 * wetness) * 1.2; },
+    dispose() {
+      geometry.dispose();
+      material.dispose();
+    },
+  };
+}
+
+// ponytail: intensidade do sol no fim de tarde. Acima de zero, a luz direta descolore o banner azul-marinho
+// da parede (testado: 6, 16 e 34 viram bege; zero mantém o azul). Identidade visual vem antes do efeito.
+// Para religar, é preciso iluminar o piso sem tocar a parede do banner: ver docs/fase-2/CHECKPOINT.md.
+const SUN_PEAK = 0;
+
+// Sol de fim de tarde: luz quente e rasante que entra pelo portão e cruza o piso até o kart.
+// Paredes do portão, verga, parede lateral e teto projetam sombra só para ela (camada 1, que a
+// câmera e a sombra da key não enxergam); assim a luz vira uma faixa com sombras longas.
+function buildSunBand(scene) {
+  const sun = new T.DirectionalLight(0xffcf9e, 0);
+  sun.target.position.set(-.6, 0, .2);
+  sun.position.set(5, 2.6, -8.2);
+  sun.castShadow = true;
+  sun.shadow.autoUpdate = false; // Só renderiza o mapa enquanto houver fim de tarde (render()).
+  sun.shadow.mapSize.set(1024, 1024);
+  Object.assign(sun.shadow.camera, {left:-9, right:9, top:4.5, bottom:-4.5, near:.5, far:30});
+  sun.shadow.camera.updateProjectionMatrix();
+  sun.shadow.camera.layers.enable(1);
+  sun.shadow.normalBias = .03;
+  sun.shadow.bias = -.0005;
+  sun.shadow.intensity = .85;
+  const unit = new T.BoxGeometry(1, 1, 1);
+  const blocker = new T.MeshBasicMaterial({colorWrite:false});
+  for (const [x, y, z, width, height, depth] of [
+    [-4.13, 1.75, portalZ, 4.95, 3.5, .4],
+    [5.42, 1.75, portalZ, 2.36, 3.5, .4],
+    [1.35, 3.05, portalZ, 6.7, .9, .4],
+    [6.52, 1.75, .6, .3, 3.5, 8.6],
+    [0, 3.5, .6, 13.3, .3, 8.6],
+  ]) {
+    const mesh = new T.Mesh(unit, blocker);
+    mesh.position.set(x, y, z);
+    mesh.scale.set(width, height, depth);
+    mesh.castShadow = true;
+    mesh.layers.set(1);
+    scene.add(mesh);
+  }
+  scene.add(sun, sun.target);
+  return sun;
+}
+
 function buildApron(scene) {
   const high = uniform(new T.Color(0x7b92a5));
   const low = uniform(new T.Color(0xd7dbd4));
@@ -487,10 +593,18 @@ function buildApron(scene) {
   const sheen = uniform(0);
   const wet = new T.MeshBasicNodeMaterial({transparent:true, depthWrite:false});
   wet.colorNode = reflection.rgb;
-  wet.opacityNode = sheen.mul(float(1).sub(smoothstep(.32, .97, uv().y))).mul(.52);
-  const damp = new T.Mesh(new T.PlaneGeometry(26, 12), wet);
+  // Fora: mesma faixa de antes (forte junto ao portão, some a 12 m). Dentro: só uma poça
+  // rasa no vão do portão, de borda ondulada, que nunca chega ao fundo da garagem.
+  const out = float(portalZ).sub(positionWorld.z);
+  const apron = float(1).sub(smoothstep(3.84, 11.64, out));
+  const doorway = smoothstep(-1.65, -1.25, positionWorld.x).mul(float(1).sub(smoothstep(3.85, 4.25, positionWorld.x)));
+  const reach = sin(positionWorld.x.mul(2.3)).mul(.2).add(1.7);
+  const puddle = doorway.mul(float(1).sub(smoothstep(reach.mul(.3), reach, out.negate()))).mul(1.2);
+  wet.opacityNode = sheen.mul(mix(puddle, apron, step(0, out))).mul(.52);
+  // O plano avança 1,6 m para dentro; fica 6 mm acima do piso para não sumir sob a pintura (.003).
+  const damp = new T.Mesh(new T.PlaneGeometry(26, 13.6), wet);
   damp.rotation.x = -Math.PI / 2;
-  damp.position.set(0, -.006, portalZ - 6);
+  damp.position.set(0, .006, portalZ - 5.2);
   damp.add(reflection.target);
   scene.add(damp);
 
@@ -617,7 +731,7 @@ export function createGaragePreview(renderer, canvas, kartBody, contact, initial
   scene.environment = workshopEnvironment();
   scene.fog = new T.Fog(0x343c40, 18, 70);
 
-  const floor = buildWorkshop(scene, renderer);
+  buildWorkshop(scene, renderer);
   if (workshopProps) scene.add(workshopProps);
   const exterior = buildApron(scene);
   const dust = buildDust(scene);
@@ -640,6 +754,17 @@ export function createGaragePreview(renderer, canvas, kartBody, contact, initial
   back.position.set(.2, 2.3, -2.4);
   back.target.position.set(0, .6, .4);
   scene.add(key, key.target, bounce, rim, benchLight, benchLight.target, back, back.target);
+  const sun = buildSunBand(scene);
+  const beam = buildSunBeam(scene);
+  // Luz das calhas do teto: duas pontuais sem sombra, uma por fileira (quente e fria, como o mapa
+  // de ambiente). Ficam sempre na cena; de dia a intensidade é zero. ponytail: duas e não seis, cada
+  // luz a mais pesa em todo fragmento iluminado; se faltar luz nas pontas, suba a distância.
+  const ceilingLights = [[1.52, 0xfff0d6], [-2.3, 0xe6eeff]].map(([x, color]) => {
+    const lamp = new T.PointLight(color, 0, 9, 2);
+    lamp.position.set(x, 2.88, -.04);
+    scene.add(lamp);
+    return lamp;
+  });
 
   const group = buildKart(scene, kartBody && clone(kartBody), {preserveAuthoredElbows:true});
   const parked = {x:0, z:0, angle:Math.PI / 2 + .40, steer:0, spin:0};
@@ -657,6 +782,7 @@ export function createGaragePreview(renderer, canvas, kartBody, contact, initial
   owned[2].add(scene.environment);
   // Criado depois de collectResources: o dispose() abaixo libera estes materiais e a textura.
   const vapor = buildExhaustVapor(scene);
+  const halos = buildFloodHalos(scene);
 
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   const light = {skyTop:new T.Color(), skyBase:new T.Color(), fixture:new T.Color(), phase:0, night:0, outside:0};
@@ -666,8 +792,12 @@ export function createGaragePreview(renderer, canvas, kartBody, contact, initial
   const warmKey = new T.Color(0xfff0dc), nightKey = new T.Color(0xffdaad);
   let desiredPhase = times[initialHour].phase, desiredWet = Number(initialWet);
   let phase = desiredPhase, wetness = desiredWet;
+  // Troca de condição: rampa suave de 1,25 s (95% em ~1,08 s); com movimento reduzido, 0,3 s.
+  // O sol de fim de tarde tem rampa própria: na troca Dia↔Noite a fase passa por 1, e ele piscaria.
+  const duskOf = value => Math.max(0, 1 - Math.abs(value - 1));
+  let fromPhase = phase, fromWet = wetness, fade = 1, dusk = duskOf(phase), fromDusk = dusk;
   let width = 0, height = 0, lastFrame = 0, clock = 0;
-  let disposed = false, dirty = true, previousMotion = motion.matches;
+  let disposed = false, dirty = true, compiled = false, previousMotion = motion.matches;
   let dolly = null; // {t, resolve}: garage push-in toward the kart before the track starts.
   return {
     setPanorama(map) {
@@ -676,6 +806,12 @@ export function createGaragePreview(renderer, canvas, kartBody, contact, initial
       dirty = true;
     },
     setConditions(hour, wet) {
+      dirty = true;
+      if (times[hour].phase === desiredPhase && Number(wet) === desiredWet) return; // Não reinicia a rampa.
+      fromPhase = phase;
+      fromWet = wetness;
+      fromDusk = dusk;
+      fade = 0;
       desiredPhase = times[hour].phase;
       desiredWet = Number(wet);
       dirty = true;
@@ -698,9 +834,13 @@ export function createGaragePreview(renderer, canvas, kartBody, contact, initial
       const dt = lastFrame ? Math.min(.065, (now - lastFrame) / 1000) : 0;
       lastFrame = now;
       const animate = !reducedMotion;
-      const blend = animate ? 1 - Math.exp(-dt * 4.3) : 1;
-      phase = lerp(phase, desiredPhase, blend);
-      wetness = lerp(wetness, desiredWet, blend);
+      if (fade < 1) {
+        fade = Math.min(1, fade + dt / (animate ? 1.25 : .3));
+        const eased = fade * fade * (3 - 2 * fade);
+        phase = lerp(fromPhase, desiredPhase, eased);
+        wetness = lerp(fromWet, desiredWet, eased);
+        dusk = lerp(fromDusk, duskOf(desiredPhase), eased);
+      }
       light.phase = phase;
       const segment = Math.min(1, Math.floor(phase)), amount = phase - segment;
       const from = moods[segment], to = moods[segment + 1];
@@ -712,11 +852,17 @@ export function createGaragePreview(renderer, canvas, kartBody, contact, initial
       rim.color.set(from.rim).lerp(clearTop.set(to.rim), amount).lerp(stormBase, wetness * .25);
       rim.intensity = light.outside * .74 + light.night * .47;
       key.color.copy(warmKey).lerp(nightKey, light.night);
-      key.intensity = 153 + light.night * 27;
-      bounce.intensity = .57 + .18 * (1 - light.night);
-      scene.environmentIntensity = .81 + light.night * .19;
-      floor.roughness = lerp(.73, .65, wetness);
+      // De noite as calhas do teto viram a luz ambiente: a key ganha peso, bounce e ambiente caem.
+      key.intensity = 153 + light.night * 47;
+      bounce.intensity = .75 - .55 * light.night;
+      scene.environmentIntensity = .81 - light.night * .56;
+      for (const lamp of ceilingLights) lamp.intensity = 40 * light.night;
+      // Sol de fim de tarde: zero de dia e de noite, pico no fim de tarde; a chuva o apaga quase todo.
+      sun.intensity = SUN_PEAK * dusk * (1 - .78 * wetness);
+      if (sun.intensity > .02) sun.shadow.needsUpdate = true; // A sombra do sol só custa no fim de tarde.
+      beam.update(dusk, wetness);
       exterior.update(dt, wetness, light, animate);
+      halos.update(light.night, wetness);
       dust.update(dt, animate);
       // Lâmpada da bancada: uma piscada rara, como reator velho; no modo de movimento reduzido fica firme.
       benchLight.intensity = 15 * (animate && Math.sin(clock * 11.7) * Math.sin(clock * 3.1) > .985 ? .8 : 1);
@@ -751,10 +897,21 @@ export function createGaragePreview(renderer, canvas, kartBody, contact, initial
           camera.setViewOffset(width, height, -width * .173, height * .016, width, height);
         }
         renderer.render(scene, camera);
+        if (!compiled) {
+          // Pré-compila em segundo plano o que ainda está oculto (poça, chuva, halos, vapor), para a
+          // primeira troca de clima ou hora não travar. A projeção do compileAsync é síncrona, então
+          // a visibilidade volta logo depois; render() também a redefine a cada quadro.
+          compiled = true;
+          const hidden = [];
+          scene.traverse(node => { if (!node.visible) { hidden.push(node); node.visible = true; } });
+          renderer.compileAsync(scene, camera).catch(error => console.warn('Pré-compilação da garagem falhou', error));
+          for (const node of hidden) node.visible = false;
+        }
       } finally {
         renderer.setCanvasTarget(mainTarget);
       }
-      dirty = false;
+      // Movimento reduzido para de renderizar quando parado; durante a troca os quadros continuam.
+      dirty = reducedMotion && fade < 1;
     },
     dispose() {
       if (disposed) return;
@@ -762,10 +919,13 @@ export function createGaragePreview(renderer, canvas, kartBody, contact, initial
       dolly?.resolve();
       exterior.reflection.dispose();
       key.shadow.dispose();
+      sun.shadow.dispose();
       owned.forEach((items, i) => {
         for (const item of items) if (!shared[i].has(item)) item.dispose();
       });
       vapor.dispose();
+      halos.dispose();
+      beam.dispose();
       scene.clear();
       target.dispose();
       if (canvas.dataset.engine) canvas.getContext('webgpu')?.unconfigure();

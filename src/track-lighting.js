@@ -271,13 +271,14 @@ function floodlights(scene, track) {
   // visible nem castShadow (isso recompila pipelines), só intensidade e posição.
   return {
     reflections,
+    // wet vai de 0 a 1 (chuva já interpolada): reflexo e halo crescem junto com a chuva, sem salto.
     set(power,wet){
       level=power;
-      reflections.lampReflection.value=wet?power:0;
-      reflections.lampReflectionNode.value=wet?power:0;
+      reflections.lampReflection.value=power*wet;
+      reflections.lampReflectionNode.value=power*wet;
       bulbs.emissiveIntensity=power*3.4;
       glowMaterial.opacity=power*.82;
-      glowSprites.forEach(sprite=>sprite.scale.setScalar(wet?1.04:.72));
+      glowSprites.forEach(sprite=>sprite.scale.setScalar(.72+.32*wet));
       posts.forEach((_,slot)=>aim(slot));
     },
     update(kart,camera) {
@@ -304,11 +305,14 @@ function floodlights(scene, track) {
 }
 
 // Céu, neblina e sol seguem esta curva suave; os refletores trocam de uma vez (ver step).
-export const duskSeconds=3.5;
-export function duskCurve(elapsed) {
-  const t=Math.min(1,Math.max(0,elapsed/duskSeconds));
+export const duskSeconds=1.1;
+export function duskCurve(elapsed,seconds=duskSeconds) {
+  const t=Math.min(1,Math.max(0,elapsed/seconds));
   return t*t*(3-2*t);
 }
+// Com movimento reduzido a troca vira um fade curto (nunca instantâneo). Lido no início de cada troca.
+const reducedMotion=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
+export function fadeSeconds() { return reducedMotion?.matches ? .3 : duskSeconds; }
 
 export function addTrackLighting(scene, renderer, track, panorama) {
   const {sky,uniforms,nodes}=atmosphere(scene,panorama);
@@ -363,35 +367,37 @@ export function addTrackLighting(scene, renderer, track, panorama) {
     fog.density=mixed(from.density,to.density);
     renderer.toneMappingExposure=mixed(from.exposure,to.exposure);
   }
-  let current=null, transition=null, wetLook=false;
+  let current=null, transition=null;
   return {
     reflections:lamps.reflections,
-    set(hour,wet) {
+    get transitioning() { return transition!==null; },
+    set(hour,wet,snap=false) {
+      // Mesmo alvo: não reinicia a curva (applyConditions repete a condição já aplicada).
+      if (current && !snap && current.hour===hour && current.wet===wet) return;
       const target=conditionsFor(hour,wet);
-      wetLook=wet;
       // Sol e refletores nunca saem da cena nem mudam castShadow: de noite o sol só vai a intensidade zero.
-      // Primeira chamada (ou só a chuva mudou): aplica direto, sem etapas.
-      if (!current || current.hour===hour) {
+      // Primeira chamada (ou snap, na pré-carga): aplica direto, sem etapas.
+      if (!current || snap) {
         apply(target,target,1);
-        lamps.set(target.lamps,wet);
-        current={hour,values:target};
+        lamps.set(target.lamps,target.rain);
+        current={hour,wet,values:target};
         transition=null;
         return;
       }
-      // Parte do ponto exibido agora, mesmo no meio de outra transição.
+      // Parte do ponto exibido agora, mesmo no meio de outra transição: o novo alvo substitui o anterior.
       const from=transition ? transition.shown : current.values;
-      transition={from,to:target,elapsed:0,shown:from};
-      current={hour,values:target};
+      transition={from,to:target,elapsed:0,shown:from,seconds:fadeSeconds()};
+      current={hour,wet,values:target};
       this.step(0);
     },
     step(dt) {
       if (!transition) return;
       transition.elapsed+=dt;
-      const {from,to,elapsed}=transition;
-      const blend=duskCurve(elapsed);
+      const {from,to,elapsed,seconds}=transition;
+      const blend=duskCurve(elapsed,seconds);
       apply(from,to,blend);
       // Refletores trocam de uma vez, no meio da transição, com intensidade fixa: nada de subir aos poucos.
-      lamps.set(blend>=.5?to.lamps:from.lamps,wetLook);
+      lamps.set(blend>=.5?to.lamps:from.lamps,uniforms.rain.value);
       transition.shown={...to,
         sun:uniforms.sun.value.clone(), phase:uniforms.phase.value, rain:uniforms.rain.value,
         sky:skyLight.color.clone(), ground:skyLight.groundColor.clone(), fill:skyLight.intensity,
@@ -400,8 +406,8 @@ export function addTrackLighting(scene, renderer, track, panorama) {
         lamps:blend>=.5?to.lamps:from.lamps};
       if (blend>=1) transition=null;
     },
+    // A transição avança em step(), chamado pelo mundo antes de update (também com o jogo pausado).
     update(kart,camera,dt) {
-      this.step(dt);
       sky.position.copy(camera.position);
       uniforms.clock.value+=dt;
       nodes.clock.value=uniforms.clock.value;
