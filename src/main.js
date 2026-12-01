@@ -16,6 +16,9 @@ const get = id => document.getElementById(id);
 const routeParams = new URLSearchParams(location.search);
 const requestedTrackId = routeParams.get('track');
 const requestedAutoStart = routeParams.get('start') === '1';
+// Só em desenvolvimento: ?falha=carregamento força uma falha na etapa da pista, uma vez, para testar o "Tentar de novo".
+const simulateLoadFailure = import.meta.env.DEV && routeParams.get('falha') === 'carregamento';
+let simulatedFailureSpent = false;
 if (location.search) history.replaceState(history.state, '', location.pathname + location.hash);
 let storage;
 try { storage = window.localStorage; } catch { storage = null; }
@@ -36,7 +39,7 @@ let selectedDefinition = definition;
 let selectedTrack = track;
 const periodNames = {day:'Dia', dusk:'Final da tarde', night:'Noite'};
 const preGridRoot = document.querySelector('main');
-const loadingStepNames = {webgpu:'WebGPU', models:'kart e piloto', track:'pista'};
+const loadingStepNames = {webgpu:'Garagem', models:'Motor', track:'Pista'};
 let activeLoadingStep = 'webgpu';
 function setLoadingStep(name, state) {
   const step = document.querySelector('[data-load-step="' + name + '"]');
@@ -85,7 +88,7 @@ const trackSelector = createTrackSelector({
   mapOf,
   recordStore,
   conditionName,
-  onChoose: definition => updateTrackSelection(definition),
+  onChoose: definition => { updateTrackSelection(definition); preloadSelectedTrack(); },
 });
 // Aquece o cache dos minimapas em tarefas ociosas, um traçado por vez, para que abrir o seletor não custe um quadro só.
 {
@@ -99,6 +102,8 @@ const trackSelector = createTrackSelector({
   later(warm);
 }
 const weatherPicker = makePicker(weatherControl), hourPicker = makePicker(hourControl);
+const trackSortControl = get('track-sort'), trackSortPicker = makePicker(trackSortControl);
+trackSortPicker.set(trackSortControl.value);
 function syncPickers() {
   weatherPicker.set(wet ? 'rain' : 'clear');
   hourPicker.set(hour);
@@ -124,11 +129,13 @@ function startLights() {
 let world, garage;
 let loopStarted = false;
 
-function showGarage(preview) {
-  garage = preview;
-  preGridRoot.dataset.garageReady = 'true';
-  function animate(now) {
-    if (garage !== preview) return;
+// Laço da garagem: roda só enquanto a garagem está na tela. Na pista o objeto fica vivo (voltar é instantâneo);
+// o token garante um único laço por vez, mesmo que ele seja reiniciado antes do próximo quadro.
+let garageToken = null;
+function runGarage(preview) {
+  const token = garageToken = {};
+  const animate = now => {
+    if (garageToken !== token || garage !== preview) return;
     try {
       preview.render(now);
     } catch (error) {
@@ -137,13 +144,19 @@ function showGarage(preview) {
       return;
     }
     requestAnimationFrame(animate);
-  }
+  };
   requestAnimationFrame(animate);
 }
-
+function showGarage(preview) {
+  garage = preview;
+  preGridRoot.dataset.garageReady = 'true';
+  runGarage(preview);
+}
+function stopGarage() { garageToken = null; }
 function closeGarage() {
   const preview = garage;
   garage = null;
+  garageToken = null;
   preGridRoot.removeAttribute('data-garage-ready');
   preview?.dispose();
 }
@@ -230,6 +243,7 @@ function renderEvolution(laps) {
 function celebrateNewRecord() {
   if (!pendingNewRecord) return;
   pendingNewRecord = false;
+  sound.playUiCue('record');
   const panel = get('record-panel');
   panel.classList.remove('is-new-record');
   void panel.offsetWidth;
@@ -262,9 +276,12 @@ function rememberConditions() {
 }
 const afterPaint = () => new Promise(resolve =>
   requestAnimationFrame(() => requestAnimationFrame(resolve)));
+// Último sinal de progresso: usado para avisar quando a barra fica parada por muito tempo.
+let lastLoadingUpdate = performance.now();
 function updateLoading(message, {error = false, progress = null, detail = ''} = {}) {
   const status = get('loading-status');
   const track = get('loading-track');
+  lastLoadingUpdate = performance.now();
   status.hidden = false;
   status.dataset.error = String(error);
   setText('loading-copy', message);
@@ -302,8 +319,13 @@ function showMenuReady() {
   get('loading-track').hidden = true;
 }
 function megabytes(bytes) { return (bytes / 1_000_000).toFixed(1); }
-function loadingProgress({stage, loaded, total, progress}, preparing = 'Preparando cena') {
-  if (stage === 'assets') updateLoading(COPY.loadingAssets + ': ' + loaded + ' de ' + total);
+// Detalhes técnicos (contagens, MB) ficam atrás de "Detalhes técnicos"; a mensagem principal é só para o jogador.
+function setTech(text) { setText('loading-tech-steps', text); }
+function loadingProgress({stage, loaded, total, progress}, preparing = 'Preparando a pista') {
+  if (stage === 'assets') {
+    updateLoading(COPY.loadingAssets + '…', {progress: total > 0 ? loaded / total * 100 : null, detail: Math.round(loaded / Math.max(1, total) * 100) + '%'});
+    setTech('arquivos ' + loaded + ' de ' + total);
+  }
   else if (stage === 'kart-download') {
     setLoadingStep('models', 'active');
     if (downloadStartedAt === null) downloadStartedAt = performance.now();
@@ -311,41 +333,37 @@ function loadingProgress({stage, loaded, total, progress}, preparing = 'Preparan
     const rate = seconds > 0.2 ? loaded / seconds : 0;
     const eta = total > 0 && rate > 0 ? Math.ceil((total - loaded) / rate) : 0;
     const detail = (total > 0 ? Math.round(loaded / total * 100) + '%' : megabytes(loaded) + ' MB') + (eta > 0 ? ' · cerca de ' + eta + ' s' : '');
-    updateLoading(total > 0
-      ? COPY.downloadingKart + ' · ' + megabytes(loaded) + ' / ' + megabytes(total) + ' MB'
-      : COPY.downloadingKart + ' · ' + megabytes(loaded) + ' MB',
+    updateLoading(COPY.downloadingKart + '…',
     {progress:total > 0 ? loaded / total * 100 : null, detail});
+    setTech(total > 0 ? megabytes(loaded) + ' de ' + megabytes(total) + ' MB' : megabytes(loaded) + ' MB');
   }
   else if (stage === 'kart-parse') {
     setLoadingStep('models', 'active');
-    updateLoading('Montando modelo 3D…');
+    updateLoading(COPY.downloadingKart + '…');
   }
   else if (stage === 'renderer') {
     setLoadingStep('webgpu', 'active');
-    updateLoading('Inicializando WebGPU…');
+    updateLoading(COPY.webgpuInitializing);
   }
   else if (stage === 'webgpu-ready') {
     setLoadingStep('webgpu', 'complete');
-    updateLoading('WebGPU pronto. Carregando o kart…');
+    updateLoading('Preparando a garagem…');
   }
   else if (stage === 'models-ready') {
     setLoadingStep('models', 'complete');
-    updateLoading('Kart e piloto carregados. Preparando pista…');
+    updateLoading('Motor pronto. Preparando a pista…');
   }
   else if (stage === 'scene') {
     setLoadingStep('webgpu', 'complete');
     setLoadingStep('models', 'complete');
     setLoadingStep('track', 'active');
-    updateLoading('Montando circuito…');
+    updateLoading('Preparando a pista…');
   }
   else if (stage === 'pipelines') {
     setLoadingStep('track', 'active');
-    updateLoading(Number.isFinite(progress) && Number.isFinite(total)
-    ? preparing + ' · ' + progress + ' de ' + total + ' pipelines' : preparing + '…',
-    {progress:Number.isFinite(progress) && Number.isFinite(total) && total > 0
-      ? progress / total * 100 : null,
-    detail:Number.isFinite(progress) && Number.isFinite(total) && total > 0
-      ? Math.round(progress / total * 100) + '%' : ''});
+    const known = Number.isFinite(progress) && Number.isFinite(total) && total > 0;
+    updateLoading(preparing + '…', {progress: known ? progress / total * 100 : null, detail: known ? Math.round(progress / total * 100) + '%' : ''});
+    setTech(known ? 'pipelines ' + progress + ' de ' + total : '');
   }
 }
 function setConditionsBusy(busy) {
@@ -403,11 +421,15 @@ function mode(next) {
     const main = document.querySelector('main');
     if (main.hasAttribute('data-pre-grid')) {
       world?.render(kart, 0, camera, true);
-      closeGarage();
+      stopGarage();
       main.removeAttribute('data-pre-grid');
     }
     main.removeAttribute('data-loading');
     main.removeAttribute('data-ready');
+    main.removeAttribute('data-leaving');
+    main.removeAttribute('data-track-fade');
+    main.removeAttribute('data-returning');
+    get('start').removeAttribute('data-state');
     get('loading-status').hidden = true;
   }
   down.clear();
@@ -437,7 +459,7 @@ function syncSound() {
 }
 syncSound();
 const audioSettings = get('audio-settings');
-for (const channel of ['master', 'music', 'sfx', 'ambient']) {
+for (const channel of ['master', 'music', 'song', 'sfx', 'ambient']) {
   const slider = get('volume-' + channel);
   slider.value = sound.settings[channel];
   slider.addEventListener('input', () => sound.configure({[channel]:slider.valueAsNumber}));
@@ -463,11 +485,84 @@ function requestLandscapeOnMobile() {
   if (typeof orientation?.lock !== 'function') return;
   try { void orientation.lock('landscape').catch(() => {}); } catch { /* Portrait gate remains if locking is unavailable. */ }
 }
+// Transição garagem → pista (Fase 4). Ordem: o painel sai, a câmera aproxima do cockpit, o motor dá partida,
+// a imagem passa para a pista com crossfade. Clique, Enter, Esc ou toque pulam direto para a pista. Depois da
+// primeira largada da sessão a versão é curta (≤ 0,8 s). Com movimento reduzido, só um fade de 0,3 s.
+const FIRST_RACE_KEY = 'mlr.v1.primeira-largada';
+let transitioning = false;
+let skipTransitionNow = null;
+function firstRaceDone() { try { return sessionStorage.getItem(FIRST_RACE_KEY) === '1'; } catch { return false; } }
+function markFirstRace() { try { sessionStorage.setItem(FIRST_RACE_KEY, '1'); } catch { /* sem armazenamento: a versão curta só vale nesta aba */ } }
+function reducedMotion() { return matchMedia('(prefers-reduced-motion: reduce)').matches; }
+async function enterTrackSequence() {
+  const main = preGridRoot;
+  const quick = firstRaceDone();
+  const skipped = new Promise(resolve => { skipTransitionNow = resolve; });
+  const pause = ms => Promise.race([new Promise(resolve => setTimeout(resolve, ms)), skipped]);
+  transitioning = true;
+  setConditionsBusy(true);
+  main.dataset.leaving = '';
+  let approach = null;
+  if (reducedMotion()) {
+    main.dataset.trackFade = '';
+    sound.startEngine();
+    await pause(300);
+  } else {
+    approach = garage?.enterTrack({duration: quick ? .4 : 1.4, depth: .55}) ?? null;
+    await pause(quick ? 150 : 900);
+    sound.startEngine();
+    await pause(quick ? 150 : 400);
+    main.dataset.trackFade = '';
+    await pause(quick ? 200 : 350);
+  }
+  skipTransitionNow = null;
+  garage?.finishCamera();
+  await approach;
+  transitioning = false;
+  if (document.hidden) {
+    // Aba escondida no meio da transição: volta ao menu, sem largar o carro sozinho.
+    main.removeAttribute('data-leaving');
+    main.removeAttribute('data-track-fade');
+    garage?.returnTrack({duration: .01});
+    get('start').removeAttribute('data-state');
+    setConditionsBusy(false);
+    return;
+  }
+  setConditionsBusy(false);
+  mode('drive');
+  markFirstRace();
+}
+function skipTransition() { skipTransitionNow?.(); }
+window.addEventListener('pointerdown', () => { if (transitioning) skipTransition(); }, true);
+// Revelação da garagem na abertura, que começa quando a cena fica pronta. Primeira visita: 2,4 s; depois: 0,9 s.
+// Com movimento reduzido, não há movimento de câmera (só o fade do canvas). Clique ou tecla pula para o fim.
+const REVEAL_SEEN_KEY = 'mlr.v1.garagem-vista';
+function startGarageReveal() {
+  if (!garage) return;
+  let firstVisit = true;
+  try {
+    firstVisit = storage?.getItem(REVEAL_SEEN_KEY) !== '1';
+    storage?.setItem(REVEAL_SEEN_KEY, '1');
+  } catch { /* sem armazenamento: trata como primeira visita */ }
+  const reduced = reducedMotion();
+  const done = garage.startReveal({duration: reduced ? 0 : firstVisit ? 2.4 : .9});
+  preGridRoot.dataset.reveal = reduced ? 'fade' : 'camera';
+  const finish = () => {
+    window.removeEventListener('pointerdown', finish, true);
+    window.removeEventListener('keydown', finish, true);
+    garage?.finishCamera();
+    delete preGridRoot.dataset.reveal;
+  };
+  window.addEventListener('pointerdown', finish, true);
+  window.addEventListener('keydown', finish, true);
+  void done.then(finish);
+}
 get('start').addEventListener('click', async () => {
-  if (conditionsBusy) return;
+  if (conditionsBusy || transitioning) return;
   requestLandscapeOnMobile();
   void sound.activate();
   sound.playUiCue('start');
+  get('start').dataset.state = 'starting';
   if (state === 'menu' && selectedDefinition.id !== definition.id) {
     if (!await switchTrack(selectedDefinition)) return;
     reset();
@@ -477,16 +572,9 @@ get('start').addEventListener('click', async () => {
   if (state === 'menu') {
     reset();
     startLights();
-    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      setConditionsBusy(true);
-      // Garage pushes in first (~500 ms); the shutter starts at 330 ms so it is fully closed as the track swaps in.
-      const pushed = garage?.enterTrack();
-      await new Promise(resolve => setTimeout(resolve, pushed ? 330 : 0));
-      preGridRoot.setAttribute('data-entering', '');
-      await Promise.all([pushed, new Promise(resolve => setTimeout(resolve, 175))]);
-      setConditionsBusy(false);
-      setTimeout(() => preGridRoot.removeAttribute('data-entering'), 225);
-      if (document.hidden || !document.hasFocus()) return;
+    if (garage && world) {
+      await enterTrackSequence();
+      return;
     }
   }
   mode('drive');
@@ -511,21 +599,67 @@ get('restart').addEventListener('click', () => {
   mode('drive');
 });
 get('return-garage').addEventListener('click', () => {
-  if (conditionsBusy) return;
+  if (conditionsBusy || state !== 'pause') return;
+  void returnToGarage();
+});
+// Voltar à garagem sem recarregar: a pista sai com crossfade, a garagem volta por cima e a câmera recua em ~1 s.
+// O traçado continua carregado; o recorde do painel é recalculado antes de o menu reaparecer.
+async function returnToGarage() {
+  const main = preGridRoot;
+  if (!garage) {
+    // Sem garagem na memória (não deveria acontecer depois da inicialização): recarrega como antes.
+    saveChoice('track', definition.id);
+    rememberConditions();
+    location.replace(location.pathname + location.hash);
+    return;
+  }
+  setConditionsBusy(true);
   saveChoice('track', definition.id);
   rememberConditions();
-  location.replace(location.pathname + location.hash);
-});
+  main.setAttribute('data-pre-grid', '');
+  main.dataset.loading = 'true';
+  main.dataset.ready = 'true';
+  main.dataset.returning = '';
+  runGarage(garage);
+  const back = garage.returnTrack({duration: reducedMotion() ? .01 : 1});
+  await new Promise(resolve => setTimeout(resolve, reducedMotion() ? 0 : 300));
+  main.removeAttribute('data-returning');
+  main.removeAttribute('data-leaving');
+  main.removeAttribute('data-track-fade');
+  reset();
+  get('start').querySelector('.primary-label').textContent = 'Entrar na pista';
+  get('start').removeAttribute('data-state');
+  renderRecordPanel();
+  setConditionsBusy(false);
+  mode('menu');
+  await back;
+}
 const drivingKeys = new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight']);
+// Enter e a barra de espaço não disparam nada interativo; só o Enter da garagem inicia a pista, e só quando o foco
+// não está num controle (o botão mostra o atalho). Durante a transição, Enter, Espaço ou Esc pulam direto para a pista.
+function isBareTarget(target) {
+  return target === window || target === document.body || target === document.documentElement || target === get('scene') || target === get('garage');
+}
 window.addEventListener('keydown', e => {
+  if (transitioning && ['Enter', 'Space', 'Escape'].includes(e.code)) {
+    e.preventDefault();
+    skipTransition();
+    return;
+  }
   if (e.altKey || e.metaKey || e.ctrlKey) return;
+  if (e.code === 'Enter' && !e.repeat && state === 'menu' && !conditionsBusy && isBareTarget(e.target)
+      && !get('track-dialog').open && !audioSettings.open && !document.querySelector('.picker-trigger[aria-expanded="true"]')) {
+    e.preventDefault();
+    get('start').click();
+    return;
+  }
   if (audioSettings.open && e.code === 'Escape') {
     e.preventDefault();
     audioSettings.open = false;
     audioSettings.querySelector('summary').focus();
     return;
   }
-  if (e.code !== 'Escape' && audioSettings.contains(e.target)) return;
+  if (e.code !== 'Escape' && e.target instanceof Node && audioSettings.contains(e.target)) return;
   if (state === 'drive' && drivingKeys.has(e.code)) {
     e.preventDefault();
     down.add(e.code);
@@ -578,6 +712,15 @@ function updateTrackSelection(nextDefinition, persist = true) {
   if (persist) saveChoice('track', nextDefinition.id);
 }
 updateTrackSelection(selectedDefinition, false);
+// Pré-carga: ao escolher outro traçado, a pista já começa a carregar na garagem; "Entrar na pista" só fica
+// habilitado quando ela está pronta, então a transição nunca espera o carregamento.
+function preloadSelectedTrack() {
+  if (state !== 'menu' || conditionsBusy || selectedDefinition.id === definition.id) return;
+  void switchTrack(selectedDefinition);
+}
+document.addEventListener('mlr:cue', event => sound.playUiCue(event.detail));
+// Painel invisível até o boot preencher o recorde e o traçado (CSS em loading.css): o primeiro quadro visível já tem a altura final.
+preGridRoot.dataset.boot = 'ready';
 let seenLast = 0, bestBeforeLap = 0, lapNoteAt = null, lapNoteDelta = null, lapSpeeds = [], lastLapSpeeds = null;
 function renderLapChart() {
   const chart = get('lap-chart');
@@ -682,6 +825,10 @@ async function startGame({inPlace = false} = {}) {
   let initializing = true;
   const startupProgress = progress => {
     if (initializing) loadingProgress(progress);
+    if (simulateLoadFailure && !simulatedFailureSpent && progress.stage === 'scene') {
+      simulatedFailureSpent = true;
+      throw new Error('Falha simulada na etapa da pista (só em desenvolvimento).');
+    }
   };
   try {
     setConditionsBusy(true);
@@ -693,7 +840,7 @@ async function startGame({inPlace = false} = {}) {
       onGarageReady:showGarage,
     });
     get('renderer-status').hidden = false;
-    showLoading('Preparando cena…');
+    showLoading('Preparando a pista…');
     await afterPaint();
     await world.prepareConditions(hour, wet, startupProgress);
     applyConditions();
@@ -703,6 +850,7 @@ async function startGame({inPlace = false} = {}) {
     await afterPaint();
     initializing = false;
     showMenuReady();
+    startGarageReveal();
     setConditionsBusy(false);
     const firstLoad = !loopStarted;
     if (firstLoad) {
@@ -725,18 +873,47 @@ async function startGame({inPlace = false} = {}) {
     }
     closeGarage();
     setText('track-meta', COPY.sceneInterrupted);
-    get('reload').hidden = false;
+    // Diz o que falhou (etapa) e oferece "Tentar de novo". O aviso de WebGPU só aparece se o navegador não tiver WebGPU.
+    const webgpuMissing = error instanceof WebGPUUnavailableError;
+    const step = COPY.failureStep[activeLoadingStep] ?? COPY.failureStep.webgpu;
     preGridRoot.dataset.error = 'true';
-    get('error-help').hidden = false;
-    showLoading(error instanceof WebGPUUnavailableError
-      ? error.message
-      : COPY.sceneFailed, true);
+    get('error-help').hidden = !webgpuMissing;
+    get('loading-failure').textContent = webgpuMissing
+      ? 'Não dá para abrir a garagem neste navegador.'
+      : 'Falhou ao preparar ' + step + '. ' + COPY.failureRetry;
+    get('loading-failure').hidden = false;
+    get('retry').hidden = false;
+    get('reload').hidden = false;
+    showLoading(webgpuMissing ? 'Navegador sem WebGPU' : COPY.sceneFailed, true);
     get('loading-track').hidden = true;
+    setTech(error?.message ?? '');
     setLoadingStep(activeLoadingStep, 'error');
     console.error(error);
     return false;
   }
 }
+
+// "Tentar de novo" refaz a inicialização na mesma página, com canvas novos (o contexto WebGPU anterior fica preso ao canvas).
+function retryStartup() {
+  if (preGridRoot.dataset.error !== 'true') return;
+  preGridRoot.dataset.error = 'false';
+  get('error-help').hidden = true;
+  get('loading-failure').hidden = true;
+  get('retry').hidden = true;
+  get('reload').hidden = true;
+  get('loading-track').hidden = false;
+  setTech('');
+  for (const name of Object.keys(loadingStepNames)) setLoadingStep(name, 'pending');
+  replaceCanvas('scene');
+  replaceCanvas('garage');
+  void startGame();
+}
+get('retry').addEventListener('click', retryStartup);
+// Barra parada: sem progresso por 4 s, avisa que ainda está carregando, para nunca ficar sem explicação.
+setInterval(() => {
+  const loading = preGridRoot.dataset.loading === 'true' && preGridRoot.dataset.ready !== 'true' && preGridRoot.dataset.error !== 'true';
+  if (loading && performance.now() - lastLoadingUpdate > 4000) setText('loading-value', COPY.stalled);
+}, 1000);
 
 // Pré-carga única, depois do primeiro quadro, só na garagem (a pista não está na tela): compila as seis
 // condições para a primeira troca real não travar. Falha só vai para o console.

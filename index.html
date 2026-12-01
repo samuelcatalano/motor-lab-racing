@@ -14,6 +14,7 @@
   <link rel="stylesheet" href="/src/style.css">
   <link rel="stylesheet" href="/src/menu.css">
   <link rel="stylesheet" href="/src/track-selector.css">
+  <link rel="stylesheet" href="/src/loading.css">
   <title>Motor Lab Racing · Contra o relógio</title>
 </head>
 <body>
@@ -23,7 +24,7 @@
 
     <p id="start-announce" class="sr-only" role="status" aria-live="polite"></p>
     <header class="topbar">
-      <div class="brand"><img class="brand-mark" src="./brand/logo-mark.svg" alt="" width="22" height="14"> MOTOR LAB <b>RACING</b><span id="renderer-status" class="renderer-badge" role="status" aria-live="polite" hidden><i aria-hidden="true"></i> WebGPU ativo</span></div>
+      <div class="brand"><img class="brand-mark" src="./brand/logo-mark.svg" alt="" width="22" height="14"> MOTOR LAB <b>RACING</b></div>
       <div class="top-actions">
         <details id="audio-settings" class="audio-settings">
           <summary aria-label="Configurações de áudio">Áudio <span aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 9l6 6 6-6"/></svg></span></summary>
@@ -32,6 +33,7 @@
             <p class="audio-heading">Mixagem de áudio</p>
             <label for="volume-master">Geral <input id="volume-master" type="range" min="0" max="1" step="0.01" value="1"></label>
             <label for="volume-music">Motor <input id="volume-music" type="range" min="0" max="1" step="0.01" value="1"></label>
+            <label for="volume-song">Música <input id="volume-song" type="range" min="0" max="1" step="0.01" value="1"></label>
             <label for="volume-sfx">Efeitos <input id="volume-sfx" type="range" min="0" max="1" step="0.01" value="1"></label>
             <label for="volume-ambient">Ambiente <input id="volume-ambient" type="range" min="0" max="1" step="0.01" value="1"></label>
           </div>
@@ -86,20 +88,30 @@
             <figure id="lap-chart" class="lap-chart" hidden><svg viewBox="0 0 240 48" role="img" aria-label="Velocidade ao longo da última volta"><polyline id="lap-chart-line" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><figcaption id="lap-chart-caption"></figcaption></figure>
           </details>
         </section>
+        <div class="menu-slot">
         <div id="loading-status" class="loading-status" role="status" aria-live="polite" aria-atomic="false">
           <div class="loading-flow">
-            <div id="start-light-tower" class="start-light-tower" role="img" aria-label="WebGPU aguardando; kart e piloto aguardando; pista aguardando">
-              <span class="start-light-step" data-load-step="webgpu" data-state="pending"><i aria-hidden="true"></i><small>WebGPU</small></span>
-              <span class="start-light-step" data-load-step="models" data-state="pending"><i aria-hidden="true"></i><small>Kart + piloto</small></span>
+            <div id="start-light-tower" class="start-light-tower" role="img" aria-label="Garagem aguardando; motor aguardando; pista aguardando">
+              <span class="start-light-step" data-load-step="webgpu" data-state="pending"><i aria-hidden="true"></i><small>Garagem</small></span>
+              <span class="start-light-step" data-load-step="models" data-state="pending"><i aria-hidden="true"></i><small>Motor</small></span>
               <span class="start-light-step" data-load-step="track" data-state="pending"><i aria-hidden="true"></i><small>Pista</small></span>
             </div>
             <div class="loading-readout">
-              <div class="loading-heading"><span class="loading-lamp" aria-hidden="true"></span><span id="loading-copy">Inicializando WebGPU…</span><span id="loading-value"></span></div>
+              <div class="loading-heading"><span class="loading-lamp" aria-hidden="true"></span><span id="loading-copy">Preparando a garagem…</span><span id="loading-value"></span></div>
               <div id="loading-track" class="loading-track" role="progressbar" aria-label="Progresso do carregamento" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-indeterminate="true"><span id="loading-progress"></span></div>
+              <p id="loading-failure" class="loading-failure" hidden></p>
+              <p id="error-help" class="error-help" hidden>Este navegador não oferece WebGPU, que a cena 3D exige. Abra o jogo em uma versão recente do Chrome ou do Edge, em um computador, com aceleração por hardware ativada.</p>
+              <div class="loading-actions">
+                <button id="retry" class="loading-retry" type="button" hidden>Tentar de novo</button>
+                <button id="reload" class="loading-retry" type="button" hidden>Recarregar jogo</button>
+              </div>
             </div>
           </div>
+          <details class="loading-details">
+            <summary>Detalhes técnicos</summary>
+            <p class="loading-tech"><span id="renderer-status" class="renderer-badge" role="status" aria-live="polite" hidden><i aria-hidden="true"></i> WebGPU ativo</span> <span id="loading-tech-steps"></span></p>
+          </details>
         </div>
-        <p id="error-help" class="error-help" hidden>Para jogar, use uma versão atual do Chrome em um computador com suporte a WebGPU. Sem WebGPU, a cena 3D não inicia.</p>
         <div class="conditions" id="conditions" aria-busy="true">
           <div class="picker" data-picker="weather">
             <span class="label" id="weather-label">Clima</span>
@@ -125,10 +137,10 @@
           <p id="conditions-effect" class="conditions-effect" aria-live="polite"></p>
         </div>
         <div class="menu-actions">
-          <button class="primary" id="start" type="button" disabled><span class="primary-label">Entrar na pista</span><span class="primary-arrow" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 17L17 7M9 7h8v8"/></svg></span></button>
+          <button class="primary" id="start" type="button" disabled aria-keyshortcuts="Enter"><span class="primary-label">Entrar na pista</span><span class="primary-arrow" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h13M13 6l6 6-6 6"/></svg></span></button>
           <button id="restart" type="button" hidden>Nova sessão</button>
           <button id="return-garage" type="button" hidden>Voltar à garagem</button>
-          <button id="reload" type="button" hidden>Recarregar jogo</button>
+        </div>
         </div>
       </div>
     </section>
@@ -183,13 +195,17 @@
       </header>
       <div class="track-dialog-tools">
         <input id="track-search" class="track-search" type="search" aria-label="Buscar traçado" placeholder="Buscar traçado" autocomplete="off">
-        <label class="track-sort"><span>Ordenar</span>
-          <select id="track-sort">
-            <option value="name">Alfabética</option>
-            <option value="length">Extensão</option>
-            <option value="record">Recorde</option>
-          </select>
-        </label>
+        <div class="track-sort picker">
+          <span id="track-sort-label">Ordenar</span>
+          <button id="track-sort" class="picker-trigger" type="button" value="name" aria-labelledby="track-sort-label track-sort-value" aria-haspopup="listbox" aria-expanded="false" aria-controls="track-sort-options">
+            <span class="picker-value" id="track-sort-value">Alfabética</span><span class="picker-arrow" aria-hidden="true"></span>
+          </button>
+          <div class="picker-options" id="track-sort-options" role="listbox" aria-labelledby="track-sort-label" hidden>
+            <button type="button" role="option" data-value="name" data-label="Alfabética" aria-selected="true" tabindex="-1"><span>Alfabética</span><small>Nome do traçado</small></button>
+            <button type="button" role="option" data-value="length" data-label="Extensão" aria-selected="false" tabindex="-1"><span>Extensão</span><small>Comprimento</small></button>
+            <button type="button" role="option" data-value="record" data-label="Recorde" aria-selected="false" tabindex="-1"><span>Recorde</span><small>Melhor tempo</small></button>
+          </div>
+        </div>
       </div>
       <p class="track-dialog-hint">Setas movem, Enter escolhe, Shift+Enter favorita, Esc fecha. Digite para buscar.</p>
       <div class="track-dialog-scroll">

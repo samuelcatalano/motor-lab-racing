@@ -10,6 +10,9 @@ const floorWidth = 13;
 const bayDepth = 12.5;
 const lookAt = new T.Vector3(0, .83, 0);
 const lerp = T.MathUtils.lerp;
+// Plano de abertura: deslocamento da câmera em relação ao enquadramento padrão (zero no fim da revelação).
+const revealOffset = new T.Vector3(1.4, .7, 2.1);
+const easeInOut = t => t * t * (3 - 2 * t);
 
 function standard(color, roughness = .72, metalness = 0) {
   return new T.MeshStandardMaterial({color, roughness, metalness});
@@ -798,7 +801,10 @@ export function createGaragePreview(renderer, canvas, kartBody, contact, initial
   let fromPhase = phase, fromWet = wetness, fade = 1, dusk = duskOf(phase), fromDusk = dusk;
   let width = 0, height = 0, lastFrame = 0, clock = 0;
   let disposed = false, dirty = true, compiled = false, previousMotion = motion.matches;
-  let dolly = null; // {t, resolve}: garage push-in toward the kart before the track starts.
+  // dolly: aproxima (target 1) ou afasta (target 0) a câmera do kart. reveal: plano de abertura; começa
+  // visível sob o carregamento e só corre quando startReveal() é chamado (cena pronta), sem salto.
+  let dolly = null;
+  let reveal = {t: 0, duration: 2.4, running: false, resolve: () => {}};
   return {
     setPanorama(map) {
       if (disposed) return;
@@ -816,11 +822,33 @@ export function createGaragePreview(renderer, canvas, kartBody, contact, initial
       desiredWet = Number(wet);
       dirty = true;
     },
-    enterTrack() {
+    enterTrack({duration = .5, depth = .3} = {}) {
       if (disposed) return Promise.resolve();
       dirty = true;
-      dolly?.resolve(); // ponytail: a second push ends the first at once; the start button is busy-guarded anyway.
-      return new Promise(resolve => { dolly = { t: 0, resolve }; });
+      dolly?.resolve(); // Uma nova aproximação encerra a anterior; o botão já fica ocupado durante a transição.
+      return new Promise(resolve => { dolly = {t: 0, target: 1, duration, depth, resolve}; });
+    },
+    // Volta da pista: a câmera recua do cockpit até o enquadramento padrão.
+    returnTrack({duration = 1} = {}) {
+      if (disposed) return Promise.resolve();
+      dirty = true;
+      dolly?.resolve();
+      const from = dolly?.t ?? 0;
+      return new Promise(resolve => { dolly = {t: from, target: 0, duration, depth: .3, resolve}; });
+    },
+    // Abertura: a câmera desliza do plano afastado até o enquadramento padrão. Com duration 0, vai direto ao fim.
+    startReveal({duration = 2.4} = {}) {
+      if (disposed) return Promise.resolve();
+      dirty = true;
+      reveal?.resolve?.();
+      return new Promise(resolve => { reveal = {t: duration > 0 ? 0 : 1, duration, running: true, resolve}; });
+    },
+    // Pula as animações de câmera para o estado final (clique, tecla ou troca de tela).
+    finishCamera() {
+      if (disposed) return;
+      dirty = true;
+      if (dolly) { dolly.t = dolly.target; dolly.resolve(); }
+      if (reveal) { reveal.t = 1; reveal.running = true; }
     },
     render(now) {
       if (disposed || (lastFrame && document.hidden)) return;
@@ -877,12 +905,17 @@ export function createGaragePreview(renderer, canvas, kartBody, contact, initial
       vapor.update(resized ? 0 : dt, animate, group.group.localToWorld(exhaustAnchor.copy(exhaustOutlet)), exhaustDir.set(0, 0, -1).transformDirection(group.group.matrixWorld));
       const slide = animate ? Math.sin(clock * .29) * .13 : 0;
       camera.position.set(2.36 + slide, 1.23 + slide * .10, 3.57 - slide * .37);
+      if (reveal) {
+        if (reveal.running) reveal.t = Math.min(1, reveal.t + (resized ? 0 : dt) / Math.max(reveal.duration, 1e-6));
+        camera.position.addScaledVector(revealOffset, 1 - easeInOut(reveal.t));
+        if (reveal.t >= 1) { reveal.resolve(); reveal = null; }
+      }
       if (dolly) {
         // True dolly: moves the camera toward the kart; FOV and view offset stay untouched.
-        dolly.t = Math.min(1, dolly.t + dt / .5);
-        const eased = dolly.t * dolly.t * (3 - 2 * dolly.t);
-        camera.position.lerp(lookAt, eased * .3);
-        if (dolly.t === 1) dolly.resolve(); // Idempotent; the pushed pose holds until dispose.
+        const step = dt / dolly.duration;
+        dolly.t = dolly.target === 1 ? Math.min(1, dolly.t + step) : Math.max(0, dolly.t - step);
+        camera.position.lerp(lookAt, easeInOut(dolly.t) * dolly.depth);
+        if (dolly.t === dolly.target) dolly.resolve(); // Idempotent; the pose holds until the next move.
       }
       camera.lookAt(lookAt);
       const mainTarget = renderer.getCanvasTarget();
@@ -917,6 +950,7 @@ export function createGaragePreview(renderer, canvas, kartBody, contact, initial
       if (disposed) return;
       disposed = true;
       dolly?.resolve();
+      reveal?.resolve?.();
       exterior.reflection.dispose();
       key.shadow.dispose();
       sun.shadow.dispose();

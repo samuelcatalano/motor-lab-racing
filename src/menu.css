@@ -422,7 +422,7 @@ main[data-entering]::after {
     background: linear-gradient(90deg, var(--c-0b15274d) 0%, transparent 62%);
   }
   [data-pre-grid] .topbar {
-    top: calc(clamp(32px, 5vh, 52px) + 2px);
+    top: calc(clamp(32px, 5vh, 52px) + 10px);
     inset-inline: clamp(24px, 3vw, 40px) auto;
     width: min(100%, clamp(340px, 26vw, 430px));
     height: 42px;
@@ -753,3 +753,24 @@ main[data-pre-grid] .keys dd { font-size: var(--text-xs); }
 
 /* Texto só para leitor de tela (ex.: anúncios da contagem da largada). */
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* Estados dos controles do painel (base em style.css: hover, foco, pressionado e desabilitado de button). */
+.audio-settings > summary,
+.audio-panel input { transition: border-color var(--motion-micro) ease, filter var(--motion-micro) ease, opacity var(--motion-micro) ease; }
+.audio-panel #sound:hover:not(:disabled) { border-color: var(--accent); }
+.audio-settings > summary:focus-visible,
+.audio-panel input:focus-visible { outline-offset: 2px; box-shadow: 0 0 0 2px var(--ink); }
+.audio-settings > summary:active { filter: brightness(.86); }
+.audio-panel input:hover:not(:disabled) { filter: brightness(1.12); }
+.audio-panel input:active:not(:disabled) { filter: brightness(.86); }
+.audio-panel input:disabled { opacity: .65; cursor: not-allowed; }
+/* Entrar na pista: pressionado e "largando" (data-state do main.js) usam o amarelo escuro do token. */
+#menu .primary:active:not(:disabled),
+#menu .primary[data-state="starting"] { background: var(--c-d0a900); border-color: var(--c-d0a900); }
+#menu .primary:disabled { cursor: not-allowed; }
+@media (prefers-reduced-motion: no-preference) {
+  .audio-settings > summary:active { transform: translateY(1px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-pre-grid] .primary:hover:not(:disabled) .primary-arrow { transform: none; }
+}

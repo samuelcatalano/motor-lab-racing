@@ -133,9 +133,23 @@ button {
   cursor: pointer;
 }
 
+/* Estados dos controles: hover muda a borda, foco tem anel duplo (acento por fora, tinta por dentro:
+   contraste em fundo claro e escuro), pressionar escurece. Só cor e opacidade transitam; deslocamento
+   de 1px ao pressionar apenas sem prefers-reduced-motion. */
+button {
+  transition: background-color var(--motion-micro) ease, border-color var(--motion-micro) ease,
+    color var(--motion-micro) ease, opacity var(--motion-micro) ease, filter var(--motion-micro) ease;
+}
 button:hover:not(:disabled) { border-color: var(--accent); }
-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-button:disabled { opacity: .65; cursor: wait; }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; box-shadow: 0 0 0 2px var(--ink); }
+button:not(.primary):active:not(:disabled) { filter: brightness(.86); }
+button:disabled { opacity: .65; cursor: not-allowed; }
+@media (prefers-reduced-motion: no-preference) {
+  button:active:not(:disabled) { transform: translateY(1px); }
+}
+/* Pedais e direção do toque: resposta imediata, sem os estados de menu acima. */
+#touch button { transition: none; }
+#touch button:active { filter: none; transform: none; }
 
 .overlay {
   z-index: var(--z-overlay);
@@ -453,7 +467,7 @@ main[data-loading="true"][data-ready="true"] .loading-lamp {
   border-right: 2px solid var(--accent);
   border-bottom: 2px solid var(--accent);
   transform: rotate(45deg);
-  transition: transform .var(--motion-loop) ease;
+  transition: transform var(--motion-ui) ease;
 }
 .picker.is-open .picker-arrow { transform: translateY(4px) rotate(225deg); }
 .picker-options {
@@ -485,6 +499,9 @@ main[data-loading="true"][data-ready="true"] .loading-lamp {
 .picker-options > button:focus-visible,
 .picker-options > button[aria-selected="true"] { background: var(--c-ffd43321); }
 .picker-options > button[aria-selected="true"] { color: var(--accent); }
+.picker-options > button:active:not(:disabled) { background: var(--c-ffd43333); }
+/* Dentro da lista rolável o anel fica para dentro, senão o overflow o corta. */
+.picker-options > button:focus-visible { outline-offset: -2px; box-shadow: inset 0 0 0 4px var(--ink); }
 .picker-options small { color: var(--muted); font-size: var(--text-2xs); font-weight: 500; }
 .conditions-hud {
   width: max-content;

@@ -1,11 +1,14 @@
 // Textos de interface em um só lugar (5.5). Português do Brasil, frases curtas, verbo no infinitivo ou imperativo.
 
 export const COPY = Object.freeze({
-  loadingAssets: 'Carregando arquivos',
-  downloadingKart: 'Baixando kart e piloto',
-  webgpuInitializing: 'Inicializando WebGPU…',
+  loadingAssets: 'Preparando a garagem',
+  downloadingKart: 'Aquecendo o motor',
+  webgpuInitializing: 'Preparando a garagem…',
   sceneInterrupted: 'Inicialização interrompida',
-  sceneFailed: 'Não foi possível iniciar a cena 3D. Verifique se o navegador pode usar WebGPU e recarregue o jogo.',
+  sceneFailed: 'Não deu para terminar de carregar.',
+  failureStep: Object.freeze({webgpu: 'a garagem', models: 'o motor', track: 'a pista'}),
+  failureRetry: 'Verifique a conexão e tente de novo. Se continuar, recarregue a página.',
+  stalled: 'Ainda carregando. Isso pode levar alguns segundos.',
   provisionalRecord: 'Indisponível em traçado provisório',
   conditionDry: 'Pista seca',
   conditionWet: 'Pista molhada',

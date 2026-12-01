@@ -154,7 +154,7 @@ main[data-pre-grid] #record-panel.is-empty .record-best {
 }
 .track-dialog-tools {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) 160px;
   gap: 10px;
   align-items: end;
 }
@@ -177,15 +177,23 @@ main[data-pre-grid] #record-panel.is-empty .record-best {
   color: var(--text-soft);
   font: 600 var(--text-2xs)/1.2 var(--digits);
 }
-.track-sort select {
-  min-height: 44px;
-  padding: 0 10px;
-  border: 1px solid var(--c-d6dfcf46);
-  border-radius: var(--radius-md);
-  background: var(--c-0a1512);
-  color: var(--text-strong);
-  font: 600 var(--text-xs)/1 var(--digits);
+.track-dialog .track-sort .picker-trigger {
+  min-height: 43px;
+  gap: 6px;
+  padding: 0 9px;
+  border-color: var(--c-dce6ed60);
+  background: var(--c-f5eee00c);
+  color: var(--c-f5eee0);
+  font-size: var(--text-2xs);
 }
+.track-dialog .track-sort .picker-options {
+  max-height: 45vh;
+  background: var(--c-122039);
+  color: var(--c-f5eee0);
+  box-shadow: var(--elev-2);
+}
+.track-dialog .track-sort .picker-options > button[aria-selected="true"] { color: var(--c-ffd433); }
+.track-dialog .track-sort .picker-options small { color: var(--c-c0ccd7); }
 .track-dialog-hint {
   margin: 0;
   color: var(--text-soft);
@@ -273,7 +281,6 @@ main[data-pre-grid] #record-panel.is-empty .record-best {
 }
 .track-dialog .track-option:focus-visible,
 .track-dialog .track-search:focus-visible,
-.track-dialog .track-sort select:focus-visible,
 .track-dialog-close:focus-visible,
 .track-card:focus-visible,
 .record-details summary:focus-visible {
@@ -281,9 +288,30 @@ main[data-pre-grid] #record-panel.is-empty .record-best {
   outline-offset: 3px;
 }
 
+
 @media (max-width: 640px) {
   .track-dialog { width: 100vw; height: 100dvh; max-height: none; border-radius: 0; }
   .track-dialog-body { max-height: 100dvh; }
   .track-dialog-tools { grid-template-columns: 1fr; }
   .track-grid { grid-template-columns: 1fr; }
 }
+
+/* Estados: hover muda borda/fundo, foco com anel duplo, pressionado escurece. Só cor transita. */
+.track-card,
+.track-option,
+.track-option-fav,
+.track-dialog .track-search {
+  transition: background-color var(--motion-micro) ease, border-color var(--motion-micro) ease,
+    color var(--motion-micro) ease, filter var(--motion-micro) ease;
+}
+.track-card:hover:not(:disabled) { border-color: var(--c-ffd43380); background: var(--c-ffd43311); }
+.track-card:disabled { cursor: not-allowed; }
+.track-card:focus-visible,
+.track-dialog-close:focus-visible { box-shadow: 0 0 0 3px var(--ink); }
+.track-dialog .track-search:hover { border-color: var(--c-ffd43380); }
+.track-option:active { filter: brightness(.86); }
+.track-option-fav { cursor: pointer; }
+.track-option-fav:hover { color: var(--accent); }
+.track-option-fav:active { filter: brightness(.86); }
+.track-dialog .track-option:focus-visible { box-shadow: 0 0 0 3px var(--ink); }
+.track-dialog .track-option[aria-selected="true"]:focus-visible { box-shadow: 0 0 0 3px var(--ink), inset 3px 0 0 var(--accent); }

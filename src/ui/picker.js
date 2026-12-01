@@ -2,9 +2,12 @@
 // Um seletor aberto por vez: abrir outro fecha o anterior.
 
 let openPicker = null;
+// Deixa o som da interface (main.js) responder; só em ação do usuário, nunca em hover ou foco.
+const cue = name => document.dispatchEvent(new CustomEvent('mlr:cue', {detail: name}));
 
+// Fechamento programático (ex.: painel ocupado): sem som.
 export function closeOpenPicker(restoreFocus = false) {
-  openPicker?.close(restoreFocus);
+  openPicker?.close(restoreFocus, true);
 }
 
 export function makePicker(trigger) {
@@ -12,7 +15,7 @@ export function makePicker(trigger) {
   const card = box.closest('.circuit-card');
   const list = document.getElementById(trigger.getAttribute('aria-controls'));
   const options = [...list.querySelectorAll('[role="option"]')];
-  const close = restoreFocus => {
+  const close = (restoreFocus, silent = false) => {
     if (list.hidden) return;
     list.hidden = true;
     box.classList.remove('is-open');
@@ -20,16 +23,19 @@ export function makePicker(trigger) {
     trigger.setAttribute('aria-expanded', 'false');
     if (openPicker?.trigger === trigger) openPicker = null;
     if (restoreFocus) trigger.focus();
+    if (!silent) cue('click');
   };
   const open = () => {
     if (trigger.disabled) return;
-    openPicker?.close(false);
+    const wasOpen = !list.hidden;
+    if (!wasOpen) openPicker?.close(false, true);
     list.hidden = false;
     box.classList.add('is-open');
     card?.classList.add('picker-open');
     trigger.setAttribute('aria-expanded', 'true');
     openPicker = {trigger, close};
     options.find(option => option.dataset.value === trigger.value)?.focus();
+    if (!wasOpen) cue('click');
   };
   const set = (value, notify = false) => {
     const selected = options.find(option => option.dataset.value === value);
@@ -68,11 +74,13 @@ export function makePicker(trigger) {
   });
   for (const option of options) option.addEventListener('click', () => {
     if (trigger.disabled) return;
-    close(true);
+    // Escolher fecha em silêncio: o main.js toca 'confirm' ao aplicar a condição.
+    close(true, true);
     set(option.dataset.value, true);
   });
   document.addEventListener('pointerdown', event => {
-    if (!box.contains(event.target)) close(false);
+    // Tocar em outro seletor: só o som de abrir dele, sem um segundo clique de fechar este.
+    if (!box.contains(event.target)) close(false, Boolean(event.target.closest?.('.picker-trigger')));
   });
   return {set};
 }

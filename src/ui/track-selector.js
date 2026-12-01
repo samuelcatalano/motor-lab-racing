@@ -10,6 +10,8 @@ export const FAVORITES_KEY = STORAGE_PREFIX + 'favorites';
 export const RECENT_KEY = STORAGE_PREFIX + 'recent';
 const RECENT_LIMIT = 5;
 const GROUPS = [['original', COPY.groupOriginal], ['venue', COPY.groupVenue]];
+// Deixa o som da interface (main.js) responder; só em ação do usuário, nunca em hover, foco ou refresh.
+const cue = name => document.dispatchEvent(new CustomEvent('mlr:cue', {detail: name}));
 
 export function createTrackSelector({
   card, dialog, list, search, sort, empty, storage, tracks, mapOf, recordStore, conditionName, onChoose,
@@ -28,6 +30,7 @@ export function createTrackSelector({
   let recent = readIds(RECENT_KEY);
   let selected = null;
   let optionSeq = 0;
+  let chosen = false;
 
   // Recorde na condição atual. Traçado provisório não tem recorde; sem volta nesta condição, a marca é "Novo".
   function recordText(item) {
@@ -202,6 +205,7 @@ export function createTrackSelector({
     const focused = document.activeElement?.dataset?.value;
     favorites = favorites.includes(item.id) ? favorites.filter(id => id !== item.id) : [...favorites, item.id];
     writeIds(FAVORITES_KEY, favorites);
+    cue('favorite');
     render();
     const again = options().find(option => option.dataset.value === (focused ?? item.id));
     focusOption(again);
@@ -210,22 +214,28 @@ export function createTrackSelector({
   function choose(item) {
     recent = [item.id, ...recent.filter(id => id !== item.id)].slice(0, RECENT_LIMIT);
     writeIds(RECENT_KEY, recent);
+    cue('confirm');
+    chosen = true;
     dialog.close();
     onChoose(item);
   }
 
   function open() {
-    if (card.disabled) return;
+    if (card.disabled || dialog.open) return;
     search.value = '';
     card.setAttribute('aria-expanded', 'true');
     render();
     dialog.showModal();
     search.focus();
+    cue('click');
   }
 
   dialog.addEventListener('close', () => {
     card.setAttribute('aria-expanded', 'false');
     card.focus();
+    // Depois de escolher, o 'confirm' já marcou o fechamento.
+    if (!chosen) cue('click');
+    chosen = false;
   });
   // Clique no fundo (fora do corpo do diálogo) fecha.
   dialog.addEventListener('click', event => {

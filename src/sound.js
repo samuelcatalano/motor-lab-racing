@@ -1,5 +1,9 @@
 import { readStored, writeStored, soundKey, SOUND_LEGACY_KEYS } from './storage.js';
-const DEFAULT_SETTINGS = Object.freeze({master:1, music:1, sfx:1, ambient:1, muted:false});
+import { startMusic } from './music.js';
+// `music` é o canal "Motor" (marcha lenta da garagem e partida); `song` é o canal "Música".
+const DEFAULT_SETTINGS = Object.freeze({master:1, music:1, sfx:1, ambient:1, song:1, muted:false});
+const SONG_LEVEL = .35;
+const CUE_DEDUPE_MS = 80;
 const clamp = value => Number.isFinite(Number(value)) ? Math.max(0, Math.min(1, Number(value))) : null;
 
 export function normalizeSettings(value = {}) {
@@ -21,6 +25,7 @@ function envelope(ctx, node, bus, start, peak, attack = .008, release = .12) {
   level.gain.setValueAtTime(peak, start + Math.max(attack, release * .35));
   level.gain.exponentialRampToValueAtTime(.0001, start + release);
   node.connect(level).connect(bus);
+  if (typeof node.start !== 'function') return; // filtro: a fonte a montante é iniciada por quem chamou
   node.start(start);
   node.stop(start + release + .02);
 }
@@ -74,6 +79,10 @@ export function makeSound(options = {}) {
   let menuEngineLoopStart = 0, menuEngineLoopEnd = 0;
   let raceAudioSource = null, raceAudioBuffer = null, raceAudioLoad = null, raceAudioGain = null;
   let raceAudioLoopStart = 0, raceAudioLoopEnd = 0;
+  const clock = options.now ?? (() => globalThis.performance?.now?.() ?? Date.now());
+  let noiseBuffer, songBus, stopSong = null, songStopTimer = null, songOn = false, engineStarted = false;
+  const lastCue = new Map();
+  const cueLog = import.meta.env?.DEV ? [] : null;
   let settings = normalizeSettings();
   let mode = 'menu';
   let wet = false;
@@ -100,8 +109,11 @@ export function makeSound(options = {}) {
     if (!ctx) return;
     const now = ctx.currentTime;
     ramp(masterBus.gain, settings.muted ? 0 : settings.master, now, .12);
-    ramp(musicBus.gain, settings.music * (mode === 'menu' ? .46 : 0), now);
+    // Fora do menu a marcha lenta já para pelo próprio ganho; o barramento fica aberto
+    // para a partida do motor (startEngine) soar inteira mesmo após setMode('drive').
+    ramp(musicBus.gain, settings.music * .46, now);
     ramp(sfxBus.gain, settings.sfx * .72, now);
+    applySong(now);
     ramp(ambientBus.gain, settings.ambient * (mode === 'menu' ? .7 : .55), now);
     ramp(garageBus.gain, mode === 'menu' ? .72 : 0, now);
     if (mode === 'menu' && !settings.muted && settings.music > 0) {
@@ -137,7 +149,7 @@ export function makeSound(options = {}) {
     if (!ctx || menuEngineBuffer) return Promise.resolve();
     if (menuEngineLoad) return menuEngineLoad;
     const audioContext = ctx;
-    menuEngineLoad = fetch(import.meta.env.BASE_URL + 'audio/kart-idle.mp3')
+    menuEngineLoad = fetch((import.meta.env?.BASE_URL ?? '/') + 'audio/kart-idle.mp3')
       .then(response => {
         if (!response.ok) throw new Error(`Kart idle audio request failed: ${response.status}`);
         return response.arrayBuffer();
@@ -203,7 +215,7 @@ export function makeSound(options = {}) {
     if (!ctx || raceAudioBuffer) return Promise.resolve();
     if (raceAudioLoad) return raceAudioLoad;
     const audioContext = ctx;
-    raceAudioLoad = fetch(import.meta.env.BASE_URL + 'audio/kart-racing.mp3')
+    raceAudioLoad = fetch((import.meta.env?.BASE_URL ?? '/') + 'audio/kart-racing.mp3')
       .then(response => {
         if (!response.ok) throw new Error(`Kart racing audio request failed: ${response.status}`);
         return response.arrayBuffer();
@@ -236,6 +248,24 @@ export function makeSound(options = {}) {
       });
     return raceAudioLoad;
   }
+  // Música só na garagem e antes da partida: sai em .6 s, volta em 1,2 s.
+  // O loop roda apenas enquanto audível; para depois que o fade termina.
+  function applySong(time) {
+    const on = mode === 'menu' && !engineStarted;
+    const audible = on && !settings.muted && settings.song > 0;
+    let seconds = on === songOn ? .16 : on ? 1.2 : .6;
+    songOn = on;
+    clearTimeout(songStopTimer);
+    songStopTimer = null;
+    if (audible && !stopSong) {
+      songBus.gain.cancelScheduledValues(time);
+      songBus.gain.setValueAtTime(0, time);
+      stopSong = startMusic(ctx, songBus);
+      seconds = 1.2;
+    }
+    ramp(songBus.gain, on ? settings.song * SONG_LEVEL : 0, time, seconds);
+    if (!audible && stopSong) songStopTimer = setTimeout(() => { stopSong?.(); stopSong = null; songStopTimer = null; }, (seconds + .1) * 1000);
+  }
   function persist() {
     try { writeStored(storage, soundKey(), JSON.stringify(settings)); } catch { /* Audio preferences are optional. */ }
   }
@@ -261,7 +291,9 @@ export function makeSound(options = {}) {
     sfxBus = ctx.createGain();
     ambientBus = ctx.createGain();
     garageBus = ctx.createGain();
-    for (const bus of [musicBus, sfxBus, ambientBus]) bus.connect(masterBus);
+    songBus = ctx.createGain();
+    songBus.gain.value = 0;
+    for (const bus of [musicBus, sfxBus, ambientBus, songBus]) bus.connect(masterBus);
     garageBus.connect(ambientBus);
     masterBus.connect(ctx.destination);
     masterBus.gain.value = 0;
@@ -276,7 +308,8 @@ export function makeSound(options = {}) {
     const noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const samples = noise.getChannelData(0);
     for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
-    tires = [-1, 1].map(side => tireVoice(ctx, noise, sfxBus, side));
+    noiseBuffer = noise;
+    tires =[-1, 1].map(side => tireVoice(ctx, noise, sfxBus, side));
     const rain = ctx.createBufferSource();
     rain.buffer = noise;
     rain.loop = true;
@@ -334,6 +367,7 @@ export function makeSound(options = {}) {
   }
   function setMode(nextMode) {
     if (!['menu', 'drive', 'pause'].includes(nextMode)) return;
+    if (nextMode === 'menu' && mode !== 'menu') engineStarted = false;
     mode = nextMode;
     applySettings();
   }
@@ -371,16 +405,69 @@ export function makeSound(options = {}) {
     setWeather(value) { sound.setConditions(hour, value); },
     playUiCue(name = 'select') {
       if (!ctx || settings.muted || !settings.sfx) return;
+      const t = clock();
+      if (t - (lastCue.get(name) ?? -Infinity) < CUE_DEDUPE_MS) return;
+      lastCue.set(name, t);
+      if (cueLog) { cueLog.push({name, t}); if (cueLog.length > 50) cueLog.shift(); }
       const now = ctx.currentTime;
-      const cue = {
-        select:[880, .035, 'triangle'], toggle:[640, .055, 'sine'], start:[440, .16, 'triangle'],
-        pause:[330, .13, 'sine'], confirm:[660, .11, 'triangle'],
-      }[name] || [880, .035, 'triangle'];
-      const osc = ctx.createOscillator();
-      osc.type = cue[2];
-      osc.frequency.setValueAtTime(cue[0], now);
-      if (name === 'start') osc.frequency.linearRampToValueAtTime(990, now + .14);
-      envelope(ctx, osc, sfxBus, now, .045, .006, cue[1]);
+      // Todos sintetizados e < 200 ms, exceto 'record' (~260 ms).
+      const tone = (freq, length, type = 'triangle', peak = .045, to = freq, delay = 0) => {
+        const osc = ctx.createOscillator();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now + delay);
+        if (to !== freq) osc.frequency.linearRampToValueAtTime(to, now + delay + length * .8);
+        envelope(ctx, osc, sfxBus, now + delay, peak, .004, length);
+      };
+      if (name === 'click') {
+        const tick = ctx.createBufferSource();
+        tick.buffer = noiseBuffer;
+        const band = ctx.createBiquadFilter();
+        band.type = 'bandpass';
+        band.frequency.value = 3200;
+        band.Q.value = 2.2;
+        tick.connect(band);
+        envelope(ctx, band, sfxBus, now, .09, .002, .03);
+        tick.start(now, Math.random() * .5);
+        tick.stop(now + .05);
+        tone(1800, .025, 'square', .012);
+      } else if (name === 'favorite') tone(1320, .06, 'sine', .03, 1560);
+      else if (name === 'confirm') { tone(660, .07); tone(990, .08, 'triangle', .04, 990, .05); }
+      else if (name === 'start') { tone(440, .18, 'triangle', .055, 990); tone(660, .14, 'sine', .03, 1320, .04); }
+      else if (name === 'record') [784, 988, 1319].forEach((freq, i) => tone(freq, .12, 'triangle', .045, freq, i * .07));
+      else {
+        const [freq, length, type] = {toggle:[640, .055, 'sine'], pause:[330, .13, 'sine']}[name] || [880, .035, 'triangle'];
+        tone(freq, length, type);
+      }
+    },
+    startEngine() {
+      if (!ctx || settings.muted || engineStarted) return;
+      engineStarted = true;
+      applySong(ctx.currentTime);
+      if (!settings.music) return;
+      // Motor de arranque: zumbido serrilhado subindo de tom + ruído mecânico, ~0,9 s, no canal "Motor".
+      const now = ctx.currentTime, end = now + .9;
+      const whine = ctx.createOscillator();
+      whine.type = 'sawtooth';
+      whine.frequency.setValueAtTime(140, now);
+      whine.frequency.exponentialRampToValueAtTime(520, end - .1);
+      const tone = ctx.createBiquadFilter();
+      tone.type = 'lowpass';
+      tone.frequency.setValueAtTime(900, now);
+      tone.frequency.linearRampToValueAtTime(2200, end);
+      whine.connect(tone);
+      envelope(ctx, tone, musicBus, now, .32, .06, .9);
+      whine.start(now);
+      whine.stop(end + .02);
+      const grind = ctx.createBufferSource();
+      grind.buffer = noiseBuffer;
+      const band = ctx.createBiquadFilter();
+      band.type = 'bandpass';
+      band.frequency.setValueAtTime(600, now);
+      band.frequency.linearRampToValueAtTime(1800, end);
+      grind.connect(band);
+      envelope(ctx, band, musicBus, now, .12, .03, .9);
+      grind.start(now);
+      grind.stop(end + .02);
     },
     update(active, speed, throttle, squeal = 0, steer = 0, wetness = 0) {
       if (!rainLevel) return;
@@ -406,5 +493,15 @@ export function makeSound(options = {}) {
   };
   globalThis.document?.addEventListener?.('pointerdown', firstGesture, {once:true, passive:true});
   globalThis.document?.addEventListener?.('keydown', firstGesture, {once:true});
+  if (import.meta.env?.DEV) {
+    // Gancho só de desenvolvimento para verificar o áudio pelo console; some do build de produção.
+    globalThis.__mlrAudio = {
+      ready: () => ({contextState: ctx?.state ?? 'none', activated: Boolean(ctx)}),
+      gains: () => ({master: masterBus?.gain.value ?? 0, music: musicBus?.gain.value ?? 0, song: songBus?.gain.value ?? 0,
+        sfx: sfxBus?.gain.value ?? 0, ambient: ambientBus?.gain.value ?? 0}),
+      cues: () => cueLog.slice(),
+      mode: () => mode,
+    };
+  }
   return sound;
 }

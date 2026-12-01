@@ -1,0 +1,94 @@
+/* Fase 4 · Abertura e carregamento.
+   Regra central: o espaço final dos controles (clima, hora e Entrar na pista) é reservado desde o primeiro
+   quadro. Durante o carregamento eles ficam invisíveis mas ocupam altura; o status de carregamento vira um
+   overlay sobre essa mesma área. Quando a cena fica pronta, só o overlay sai: o painel não muda de altura. */
+
+.menu-slot { position: relative; display: flex; flex-direction: column; }
+
+/* Antes do boot o HTML estático ainda não tem o recorde nem os controles no tamanho final; o painel espera. */
+main[data-pre-grid]:not([data-boot="ready"]) .panel { visibility: hidden; }
+
+main[data-loading="true"]:not([data-ready="true"]) #conditions { display: grid; visibility: hidden; }
+main[data-loading="true"]:not([data-ready="true"]) #start { display: inline-flex; visibility: hidden; }
+
+main[data-loading="true"]:not([data-ready="true"]) .menu-slot > #loading-status {
+  position: absolute;
+  inset: 0;
+  width: auto;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+}
+
+.loading-details { margin-top: 10px; color: var(--c-adb7ab); font-size: var(--text-2xs); }
+.loading-details summary { cursor: pointer; width: fit-content; }
+.loading-tech { margin: 6px 0 0; font: 500 var(--text-2xs)/1.45 var(--digits); color: var(--c-adb7ab); }
+
+.loading-failure { margin: 8px 0 0; color: var(--c-f5eee0); font-size: var(--text-xs); line-height: 1.45; }
+.loading-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.loading-actions:empty { display: none; }
+.loading-retry:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid currentColor;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+.loading-retry:hover { background: var(--c-f5eee00c); }
+.loading-retry:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+
+/* Atalho Enter no próprio botão. Some em telas de toque, onde não há teclado. */
+.primary .primary-label { margin-right: 0; }
+.primary-key {
+  margin-left: auto;
+  margin-right: 14px;
+  padding: 4px 7px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  font: 700 var(--text-2xs)/1 var(--digits);
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+@media (pointer: coarse) { .primary-key { display: none; } }
+
+/* Transições garagem ↔ pista (Fase 4). O main.js põe e tira estes atributos em sequência.
+   Sem corte seco e sem tela preta: a garagem faz crossfade com a pista, e o painel sai antes. */
+main[data-leaving] .overlay,
+main[data-leaving] .topbar,
+main[data-leaving] .controls-help {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 280ms ease;
+}
+
+/* Garagem → pista: o canvas da garagem some por cima da pista já visível. */
+main[data-track-fade] #scene { visibility: visible; }
+main[data-track-fade] #garage { animation: garage-out 350ms ease forwards; }
+
+/* Pista → garagem: a garagem aparece por cima; a pista fica por baixo até o fim do fade. */
+main[data-returning] #scene { visibility: visible; }
+main[data-returning] #garage { display: block; visibility: visible; animation: garage-in 300ms ease both; }
+
+/* Abertura com movimento reduzido: só um fade do canvas, sem movimento de câmera. */
+main[data-reveal="fade"] #garage { animation: garage-in 300ms ease both; }
+
+@keyframes garage-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes garage-out { from { opacity: 1; } to { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  main[data-track-fade] #garage { animation-duration: 280ms; }
+  main[data-leaving] .overlay,
+  main[data-leaving] .topbar,
+  main[data-leaving] .controls-help { transition-duration: 280ms; }
+}
+
+/* Erro: os controles somem, então o status volta para o fluxo normal (sem sobrepor o recorde). */
+main[data-error="true"][data-loading="true"] .menu-slot > #loading-status { position: static; }
