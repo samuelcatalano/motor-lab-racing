@@ -36,10 +36,12 @@ function ribbon(scene, track, mat, a, b, y, from = 0, to = 1, steps = track.coun
   const positions = [], uv = [], indices = [];
   for (let i = 0; i <= steps; i++) {
     const u = T.MathUtils.lerp(from, to, i / steps);
-    for (const offset of [a, b]) {
+    for (const edge of [a, b]) {
+      // A borda pode ser uma função (progresso, fração do trecho) para contornos irregulares.
+      const offset = typeof edge === 'function' ? edge(u, i / steps) : edge;
       const {point} = track.at(u, offset);
       positions.push(point.x, y, point.z);
-      if (stripUV) uv.push(offset === a ? 0 : 1, i / steps);
+      if (stripUV) uv.push(edge === a ? 0 : 1, i / steps);
       else uv.push(point.x / 5, point.z / 5);
     }
     if (i < steps) {
@@ -73,15 +75,21 @@ function terrain(scene, track, anisotropy, forest, grassMaps, photoHorizon) {
     roughness: .98,
     vertexColors: true,
   });
-  const meadow = new T.PlaneGeometry(550, 550, 80, 80).rotateX(-Math.PI / 2);
+  const meadow = new T.PlaneGeometry(550, 550, 140, 140).rotateX(-Math.PI / 2);
   const meadowPositions = meadow.attributes.position;
   const grassColors = [];
   const patchColor = new T.Color();
+  const dryGrass = new T.Color(1.08, .97, .66);
   for (let i = 0; i < meadowPositions.count; i++) {
     const x = meadowPositions.getX(i), z = meadowPositions.getZ(i);
     const patch = .5 + .23 * Math.sin(x * .11 + z * .034)
       + .18 * Math.cos(z * .14 + x * .084) + .09 * Math.cos((x - z) * .19);
-    patchColor.setRGB(.71 + .29 * patch, .65 + .35 * patch, .48 + .39 * patch);
+    // Manchas secas (palha) e ruído por vértice quebram a repetição do gramado.
+    const dry = T.MathUtils.smoothstep(Math.sin(x * .047 - z * .061) * Math.cos(z * .039 + x * .023)
+      + .35 * Math.sin((x + z) * .17), .35, .95);
+    const jitter = (rng() - .5) * .12;
+    patchColor.setRGB(.71 + .29 * patch + jitter, .65 + .35 * patch + jitter, .48 + .39 * patch + jitter * .5);
+    patchColor.lerp(dryGrass, dry * .45);
     grassColors.push(patchColor.r, patchColor.g, patchColor.b);
   }
   meadow.setAttribute('color', new T.Float32BufferAttribute(grassColors, 3));
@@ -196,12 +204,16 @@ function addVerge(scene, track, rng) {
   grassBlades.computeVertexNormals();
   const bladeMaterial = new T.MeshStandardMaterial({color:0xffffff, side:T.DoubleSide, roughness:1});
   const verge = new T.InstancedMesh(grassBlades, bladeMaterial, 4800);
+  const traps = gravelZones(track);
   for (let i = 0; i < verge.count; i++) {
     const offset = (track.width / 2 + .61 + rng() ** 1.5 * 5) * (i % 2 ? -1 : 1);
-    const {point} = track.at(rng(), offset);
+    const progress = rng();
+    const {point} = track.at(progress, offset);
     obj.position.copy(point);
     obj.rotation.y = rng() * Math.PI * 2;
-    obj.scale.setScalar(.27 + rng() * .60);
+    // Sem tufos de grama dentro da caixa de brita.
+    const inTrap = traps.some(zone => zone.side === Math.sign(offset) && inZone(zone, progress));
+    obj.scale.setScalar(inTrap ? 0 : .27 + rng() * .60);
     obj.updateMatrix();
     verge.setMatrixAt(i, obj.matrix);
     verge.setColorAt(i, new T.Color().setHSL(.22 + rng() * .045, .25 + rng() * .18, .14 + rng() * .10));
@@ -301,6 +313,17 @@ export function roadMaterial(track, anisotropy, road, roadDetail, wetness, rainC
   }
 
   const roadPosition = positionLocal.xz;
+  // Agregado: grãos claros e escuros de ~2 cm que somem com a distância para não cintilar.
+  const grainTiles = roadPosition.mul(52);
+  const grainSeed = roadHash(floor(grainTiles));
+  const grainFade = float(1).sub(smoothstep(.35, .9, length(fwidth(grainTiles))));
+  const speck = smoothstep(.91, .97, grainSeed).mul(.24)
+    .sub(float(1).sub(smoothstep(.03, .10, grainSeed)).mul(.18));
+  colorFactor = colorFactor.mul(float(1).add(speck.mul(grainFade)));
+  // Manchas de pneu e óleo, mais fortes no trecho mais usado da pista.
+  const stain = smoothstep(.58, .82, roadNoise(roadPosition.mul(.11)).mul(.7)
+    .add(roadNoise(roadPosition.mul(.53)).mul(.3)));
+  colorFactor = colorFactor.mul(float(1).sub(stain.mul(float(.07).add(travelled.mul(.12)))));
   const terrain = vec2(
     roadPosition.x.mul(.82).add(roadPosition.y.mul(.57)),
     roadPosition.x.mul(-.57).add(roadPosition.y.mul(.82)),
@@ -398,12 +421,114 @@ function wornRoadPaint(seed, anisotropy) {
     ctx.fillStyle = rng() > .25 ? '#4b494522' : '#302e2857';
     ctx.fillRect(rng()*128,rng()*128,.5+rng()*2,.5+rng()*2.8);
   }
+  // Desgaste: falhas alongadas onde a tinta saiu e o asfalto aparece.
+  for (let i = 0; i < 22; i++) {
+    ctx.fillStyle = `rgba(70,68,63,${.18 + rng() * .3})`;
+    ctx.beginPath();
+    ctx.ellipse(rng()*128, rng()*128, 1 + rng() * 4, 4 + rng() * 14, rng() * .4 - .2, 0, Math.PI * 2);
+    ctx.fill();
+  }
   const map = new T.CanvasTexture(canvas);
   map.colorSpace = T.SRGBColorSpace;
   map.wrapS = map.wrapT = T.RepeatWrapping;
   map.repeat.setScalar(6);
   map.anisotropy = anisotropy;
   return map;
+}
+
+// Zebra: u atravessa a fita, v corre ao longo dela (metade vermelha, metade branca).
+function kerbTexture(seed, anisotropy) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 32;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#b3261e';
+  ctx.fillRect(0, 0, 32, 64);
+  ctx.fillStyle = '#ecebe4';
+  ctx.fillRect(0, 64, 32, 64);
+  // Borda arredondada da zebra fica um pouco mais escura.
+  const lip = ctx.createLinearGradient(0, 0, 32, 0);
+  lip.addColorStop(0, 'rgba(0,0,0,.28)');
+  lip.addColorStop(.18, 'rgba(0,0,0,0)');
+  lip.addColorStop(.82, 'rgba(0,0,0,0)');
+  lip.addColorStop(1, 'rgba(0,0,0,.28)');
+  ctx.fillStyle = lip;
+  ctx.fillRect(0, 0, 32, 128);
+  const rng = random(seed + 977);
+  for (let i = 0; i < 260; i++) {
+    ctx.fillStyle = rng() > .3 ? 'rgba(40,36,32,.22)' : 'rgba(25,22,20,.45)';
+    ctx.fillRect(rng() * 32, rng() * 128, .6 + rng() * 1.8, .6 + rng() * 3.5);
+  }
+  const map = new T.CanvasTexture(canvas);
+  map.colorSpace = T.SRGBColorSpace;
+  map.wrapS = map.wrapT = T.RepeatWrapping;
+  map.anisotropy = anisotropy;
+  return map;
+}
+
+// Brita: grãos claros e escuros sobre fundo bege acinzentado; o mesmo canvas serve de relevo.
+function gravelMaps(seed, anisotropy) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#8b8376';
+  ctx.fillRect(0, 0, 128, 128);
+  const rng = random(seed + 4127);
+  const tones = ['#d2cbbd', '#bdb5a6', '#a39b8c', '#6c655b', '#57514a', '#c9b89a'];
+  for (let i = 0; i < 3200; i++) {
+    ctx.fillStyle = tones[Math.floor(rng() * tones.length)];
+    ctx.beginPath();
+    ctx.ellipse(rng() * 128, rng() * 128, .6 + rng() * 1.3, .5 + rng() * 1.1, rng() * Math.PI, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const texture = colorSpace => {
+    const map = new T.CanvasTexture(canvas);
+    map.colorSpace = colorSpace;
+    map.wrapS = map.wrapT = T.RepeatWrapping;
+    map.repeat.setScalar(3.5);
+    map.anisotropy = anisotropy;
+    return map;
+  };
+  return {map: texture(T.SRGBColorSpace), bumpMap: texture(T.NoColorSpace)};
+}
+
+// Caixa de brita no lado externo das curvas fechadas, com folga antes e depois da curva.
+// ponytail: só visual; surfaceWeather só conhece asfalto e grama.
+function gravelZones(track) {
+  const pad = 4 / track.length;
+  return track.corners.filter(corner => corner.tight)
+    .map(({from, to, side}) => ({from: from - pad, to: to + pad * 2.5, side: -side}));
+}
+
+function inZone(zone, progress) {
+  return ((progress - zone.from) % 1 + 1) % 1 < zone.to - zone.from;
+}
+
+function gravelTraps(scene, track, anisotropy) {
+  const near = track.width / 2 + .23;
+  const mat = new T.MeshStandardMaterial({...gravelMaps(track.seed, anisotropy), bumpScale:.07, roughness:.97});
+  const group = new T.Group();
+  for (const zone of gravelZones(track)) {
+    const rng = random(track.seed + Math.round(zone.from * 1e5));
+    const steps = Math.ceil((zone.to - zone.from) * track.length / 1.1);
+    const wobble = Array.from({length: steps + 1}, () => rng() * .9);
+    // Contorno irregular, mais largo no meio da curva; encolhe onde outro trecho passa perto.
+    const outer = (progress, t) => {
+      let width = 1.2 + 4.1 * Math.sin(Math.PI * t) ** .6 + wobble[Math.round(t * steps)];
+      const wrapped = (progress % 1 + 1) % 1;
+      while (width > .4 && !fencePointClear(track, track.at(wrapped, zone.side * (near + width + .6)).point, wrapped)) width -= .5;
+      return zone.side * (near + Math.max(width, .4));
+    };
+    const inner = zone.side * near;
+    if (zone.side < 0) ribbon(group, track, mat, outer, inner, -.02, zone.from, zone.to, steps);
+    else ribbon(group, track, mat, inner, outer, -.02, zone.from, zone.to, steps);
+  }
+  const parts = group.children.map(mesh => mesh.geometry);
+  if (!parts.length) return;
+  const trap = new T.Mesh(mergeGeometries(parts), mat);
+  trap.receiveShadow = true;
+  scene.add(trap);
+  parts.forEach(geometry => geometry.dispose());
 }
 
 function fencePointClear(track, point, progress) {
@@ -453,24 +578,29 @@ function circuit(scene, track, anisotropy, road, roadDetail, wetness, rainClock,
     const b = (half + .23) * side;
     ribbon(scene, track, edgeGravel, Math.min(a,b), Math.max(a,b), -.012);
   }
+  gravelTraps(scene, track, anisotropy);
   const rubber = cornerWear(track.seed);
   const markings = new T.Group();
   const paintWear = wornRoadPaint(track.seed, anisotropy);
   const white = new T.MeshStandardMaterial({color:0xe7e6dd,map:paintWear,roughness:.92});
-  const red = new T.MeshStandardMaterial({color:0xa72b24,map:paintWear,roughness:.89});
   for (const side of [-1, 1]) {
     const a = side * (half - .16);
     ribbon(markings, track, white, Math.min(a, a + side * .08),
       Math.max(a, a + side * .08), .018);
-    for (const [from, to] of track.curbs ?? []) {
-      const count = Math.ceil((to - from) * track.length / 2.35);
-      for (let i = 0; i < count; i++) {
-        const b = side * (half + .48);
-        ribbon(markings, track, i % 2 ? red : white, Math.min(side * half, b),
-          Math.max(side * half, b), .027, from + (to - from) * i / count,
-          from + (to - from) * (i + 1) / count, 2);
-      }
-    }
+  }
+  // Zebras só no lado interno das curvas detectadas pela curvatura; uma fita por curva,
+  // listras pela textura (1 m vermelho + 1 m branco). polygonOffset evita z-fighting.
+  const kerb = new T.MeshStandardMaterial({
+    map:kerbTexture(track.seed, anisotropy), roughness:.78,
+    polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-2,
+  });
+  for (const corner of track.corners) {
+    const a = corner.side * (half - .05), b = corner.side * (half + .45);
+    const metres = (corner.to - corner.from) * track.length;
+    const strip = ribbon(markings, track, kerb, Math.min(a, b), Math.max(a, b), .024,
+      corner.from, corner.to, Math.ceil(metres / .6), true);
+    const uvs = strip.geometry.attributes.uv;
+    for (let i = 0; i < uvs.count; i++) uvs.setY(i, uvs.getY(i) * metres / 2);
   }
   const charcoal = material(0x252629);
   for (let i = 0; i < 16; i++) {
@@ -482,10 +612,9 @@ function circuit(scene, track, anisotropy, road, roadDetail, wetness, rainClock,
     }
   }
 
-  for (const [from, to] of track.curbs ?? []) {
-    const middle = (from + to) / 2;
-    const a = track.at(middle - .008).tangent, b = track.at(middle + .008).tangent;
-    const lane = (a.x * b.z - a.z * b.x > 0 ? 1 : -1) * track.width * .175;
+  // Borracha acumulada no lado interno de cada curva detectada.
+  for (const {from, to, side} of track.corners) {
+    const lane = side * track.width * .175;
     for (const center of [lane - .50, lane + .50]) {
       ribbon(markings, track, rubber, center - .40, center + .40, .013,
         from, to, 40, true);
@@ -499,7 +628,7 @@ function circuit(scene, track, anisotropy, road, roadDetail, wetness, rainClock,
     ribbon(markings, track, white, center - .88, center + .88, .019,
       slot.front - .08 / track.length, slot.front, 1);
   }
-  for (const mat of [white, red, charcoal, rubber]) {
+  for (const mat of [white, charcoal, rubber, kerb]) {
     const parts = markings.children.filter(mesh => mesh.material === mat).map(mesh => mesh.geometry);
     if (!parts.length) continue;
     const combined = new T.Mesh(mergeGeometries(parts), mat);

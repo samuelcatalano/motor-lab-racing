@@ -29,6 +29,48 @@ const valeDoCedro = {
 
 export const tracks = [valeDoCedro, ...kartodromoTracks];
 
+// Curvas reais a partir da amostra: curvatura com sinal medida numa janela de ~6 m.
+// side = lado interno (+1 é o offset positivo de track.at); tight = curva fechada (caixa de brita).
+export function findCorners(samples, length, {radius = 36, tightRadius = 15, minLength = 5} = {}) {
+  const n = samples.length, step = length / n, span = Math.max(2, Math.round(3 / step));
+  const heading = samples.map((_, i) => {
+    const a = samples[(i - 1 + n) % n], b = samples[(i + 1) % n];
+    return Math.atan2(b.z - a.z, b.x - a.x);
+  });
+  const curvature = heading.map((_, i) => {
+    const d = heading[(i + span) % n] - heading[(i - span + n) % n];
+    return Math.atan2(Math.sin(d), Math.cos(d)) / (2 * span * step);
+  });
+  const limit = 1 / radius;
+  // Começa num trecho reto para não partir uma curva na volta do índice zero.
+  let start = curvature.findIndex(k => Math.abs(k) < limit);
+  if (start < 0) return [];
+  const corners = [];
+  let run = null;
+  for (let j = 1; j <= n; j++) {
+    const i = (start + j) % n, k = curvature[i], side = Math.sign(k);
+    if (Math.abs(k) >= limit && (!run || run.side === side)) {
+      run ??= {first: start + j, side, peak: 0};
+      run.last = start + j;
+      run.peak = Math.max(run.peak, Math.abs(k));
+      continue;
+    }
+    if (run && (run.last - run.first) * step >= minLength) corners.push(run);
+    run = Math.abs(k) >= limit ? {first: start + j, last: start + j, side, peak: Math.abs(k)} : null;
+  }
+  // Junta trechos do mesmo lado separados por menos de 4 m (curva de raio variável).
+  for (let i = corners.length - 1; i > 0; i--) {
+    const a = corners[i - 1], b = corners[i];
+    if (a.side !== b.side || (b.first - a.last) * step > 4) continue;
+    a.last = b.last;
+    a.peak = Math.max(a.peak, b.peak);
+    corners.splice(i, 1);
+  }
+  return corners.map(({first, last, side, peak}) => ({
+    from: first / n, to: (last + 1) / n, side, tight: peak >= 1 / tightRadius,
+  }));
+}
+
 export function makeTrack(definition) {
   let points = definition.points;
   let coordinateScale = 1;
@@ -72,6 +114,7 @@ export function makeTrack(definition) {
     z: definition.paddock.z * coordinateScale,
   };
   return {...definition, points, paddock, count, length, at, nearest, samples,
+    corners: findCorners(samples, length),
     checkpoints: definition.gates.map(progress => at(progress))};
 }
 
