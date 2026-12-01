@@ -129,7 +129,7 @@ export const kartodromoCatalog = [
   },
   {
     "id": "kno-tracado-catalunha",
-    "name": "Traçado Catalunha",
+    "name": "Catalunha Longo",
     "referenceLength": 1015,
     "approximate": false,
     "source": "https://kartodromonovaodessa.com.br/wp-content/uploads/2024/02/TRACADO-CATALUNHA.webp"

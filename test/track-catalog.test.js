@@ -7,7 +7,7 @@ const publishedNames = [
   'Rosberg', 'Sainz', 'Vestappen', 'Vettel', 'Yas Marina', 'Alfa Romeo',
   'Alonso', 'Aston Martin', 'Catalunha', 'Donnington Park', 'Fangio',
   'Hungaroring', 'Laguna Seca II', 'Mario Andretti', 'Norris', 'Raul Boesel',
-  'Russel', 'Barrichello', 'Traçado Catalunha', 'Hamilton', 'Lamborghini',
+  'Russel', 'Barrichello', 'Catalunha Longo', 'Hamilton', 'Lamborghini',
   'Leclerc', 'Perez',
 ];
 
