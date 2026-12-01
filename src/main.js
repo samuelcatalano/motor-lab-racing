@@ -463,8 +463,11 @@ get('start').addEventListener('click', async () => {
     startLights();
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
       setConditionsBusy(true);
+      // Garage pushes in first (~500 ms); the shutter starts at 330 ms so it is fully closed as the track swaps in.
+      const pushed = garage?.enterTrack();
+      await new Promise(resolve => setTimeout(resolve, pushed ? 330 : 0));
       preGridRoot.setAttribute('data-entering', '');
-      await new Promise(resolve => setTimeout(resolve, 175));
+      await Promise.all([pushed, new Promise(resolve => setTimeout(resolve, 175))]);
       setConditionsBusy(false);
       setTimeout(() => preGridRoot.removeAttribute('data-entering'), 225);
       if (document.hidden || !document.hasFocus()) return;
@@ -576,6 +579,19 @@ trackControl.addEventListener('change', () => {
   if (next) updateTrackSelection(next);
 });
 updateTrackSelection(selectedDefinition, false);
+// O mapa fica centralizado na altura do seletor de traçado. O CSS não alcança o seletor (ele está dentro do bloco
+// de texto), então mede e ajusta a margem; roda de novo quando o bloco muda de tamanho.
+const menuMap = get('menu-map');
+function alignMenuMap() {
+  menuMap.style.marginTop = '0px';
+  const select = trackControl.getBoundingClientRect(), map = menuMap.getBoundingClientRect();
+  menuMap.style.marginTop = Math.max(0, select.top + select.height / 2 - (map.top + map.height / 2)) + 'px';
+}
+const observer = new ResizeObserver(alignMenuMap);
+observer.observe(trackControl);
+observer.observe(menuMap);
+window.addEventListener('resize', alignMenuMap);
+alignMenuMap();
 let seenLast = 0, bestBeforeLap = 0, lapNoteAt = null, lapNoteDelta = null, lapSpeeds = [], lastLapSpeeds = null;
 function renderLapChart() {
   const chart = get('lap-chart');

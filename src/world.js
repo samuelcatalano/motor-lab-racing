@@ -10,6 +10,7 @@ import { addPaddock } from './paddock-view.js';
 import { addTireTrail } from './tire-trail.js';
 import { addTracksideDetails } from './trackside-view.js';
 import { addStartGantry } from './start-gantry.js';
+import { loadBarrierTyres } from './barrier-tyres.js';
 import { activeFloodlightCount, addTrackLighting } from './track-lighting.js';
 import { addRain, addWaterBeading } from './weather-effects.js';
 import { createGaragePreview } from './garage-view.js';
@@ -208,7 +209,7 @@ function addVerge(scene, track, rng) {
   verge.receiveShadow = true;
   scene.add(verge);
 }
-function tireBarriers(scene, track) {
+function tireBarriers(scene, track, tyres) {
   const stacks = [];
   for (const [from, to] of track.curbs ?? []) {
     const middle = (from + to) / 2;
@@ -224,26 +225,26 @@ function tireBarriers(scene, track) {
     }
   }
   if (!stacks.length) return;
-  const tire = new T.LatheGeometry([
-    new T.Vector2(.163, -.108), new T.Vector2(.28, -.108),
-    new T.Vector2(.322, -.08), new T.Vector2(.327, .065),
-    new T.Vector2(.29, .105), new T.Vector2(.163, .105),
-    new T.Vector2(.163, -.108),
-  ], 14);
-  const barriers = new T.InstancedMesh(tire, material(0xffffff, .92), stacks.length * 2);
-  const obj = new T.Object3D();
-  const colors = [new T.Color(0x30312e), new T.Color(0xa4a399), new T.Color(0x8d3428)];
+  // Camada de baixo: pneu hard. Camada de cima: medium e soft alternados por grupo de cinco pilhas.
+  tyres.hard.geometry.computeBoundingBox();
+  const width = tyres.hard.geometry.boundingBox.max.y * 2;
+  const groups = {hard: [], medium: [], soft: []};
   stacks.forEach((point, i) => {
-    for (let row = 0; row < 2; row++) {
-      obj.position.set(point.x, .104 + row * .212, point.z);
-      obj.updateMatrix();
-      const index = i * 2 + row;
-      barriers.setMatrixAt(index, obj.matrix);
-      barriers.setColorAt(index, colors[row === 0 ? 0 : 1 + Math.floor(i / 5) % 2]);
-    }
+    groups.hard.push([point, width / 2]);
+    groups[Math.floor(i / 5) % 2 ? 'soft' : 'medium'].push([point, width * 1.5]);
   });
-  barriers.castShadow = barriers.receiveShadow = true;
-  scene.add(barriers);
+  const obj = new T.Object3D();
+  for (const [name, placements] of Object.entries(groups)) {
+    const {geometry, material} = tyres[name];
+    const barriers = new T.InstancedMesh(geometry, material, placements.length);
+    placements.forEach(([point, y], index) => {
+      obj.position.set(point.x, y, point.z);
+      obj.updateMatrix();
+      barriers.setMatrixAt(index, obj.matrix);
+    });
+    barriers.castShadow = barriers.receiveShadow = true;
+    scene.add(barriers);
+  }
 }
 
 // A strip in world coordinates keeps the photographed aggregate at a constant size.
@@ -436,7 +437,7 @@ function fenceSegmentClear(track, a, b, progress) {
   return true;
 }
 
-function circuit(scene, track, anisotropy, road, roadDetail, wetness, rainClock, reflections) {
+function circuit(scene, track, anisotropy, road, roadDetail, wetness, rainClock, reflections, barrierTyres) {
   const half = track.width / 2;
   const asphalt = ribbon(scene, track,
     roadMaterial(track, anisotropy, road, roadDetail, wetness, rainClock, reflections), -half, half, .008);
@@ -537,7 +538,7 @@ function circuit(scene, track, anisotropy, road, roadDetail, wetness, rainClock,
   rails.count = railCount;
   posts.castShadow = rails.castShadow = rails.receiveShadow = true;
   scene.add(posts, rails);
-  tireBarriers(scene, track);
+  tireBarriers(scene, track, barrierTyres);
 
   const gantry = new T.Group();
   const {point, tangent} = track.at(0);
@@ -621,7 +622,7 @@ export async function createWorld(canvas, track, {
     onProgress({stage:'models-ready'});
     return kartBody;
   });
-  const sceneAssets = Promise.all([loadTrackFinishes(manager), kartBodyPromise, rendererPromise]);
+  const sceneAssets = Promise.all([loadTrackFinishes(manager), kartBodyPromise, rendererPromise, loadBarrierTyres(manager)]);
   const garageManager = new T.LoadingManager();
   const garageBodyPromise = garageCanvas ? Promise.all([loadGarageKartBody(garageManager), loadWorkshopProps(garageManager)]) : Promise.resolve([null, null]);
   let garage;
@@ -650,7 +651,7 @@ export async function createWorld(canvas, track, {
   } finally {
     loadingAssets = false;
   }
-  const [{road, sky: panorama, forest, grass, roadDetail}, kartBody, renderer] = await sceneAssets;
+  const [{road, sky: panorama, forest, grass, roadDetail}, kartBody, renderer, barrierTyres] = await sceneAssets;
   garage?.setPanorama(panorama?.photo);
   onProgress({stage:'scene'});
   // Give the scene stage a paint before synchronous geometry construction.
@@ -661,7 +662,7 @@ export async function createWorld(canvas, track, {
   const wetnessNode=uniform(0), rainClockNode=uniform(0);
   const anisotropy = Math.min(8, renderer.getMaxAnisotropy());
   terrain(scene, track, anisotropy, forest, grass, Boolean(panorama?.photo));
-  const asphalt=circuit(scene,track,anisotropy,road,roadDetail,wetnessNode,rainClockNode,lighting.reflections);
+  const asphalt=circuit(scene,track,anisotropy,road,roadDetail,wetnessNode,rainClockNode,lighting.reflections,barrierTyres);
   const startGantry = addStartGantry(scene, track);
   const contact = makeContactShadow();
   scene.add(contact);

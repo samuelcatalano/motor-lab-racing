@@ -48,3 +48,17 @@ Os modelos abaixo foram baixados do Sketchfab e ajustados pelos scripts em `tool
 - Licença: **CC Attribution** (CC BY). Uso comercial permitido, com crédito ao autor.
 - Alterações: malha reduzida de cerca de 278 mil para cerca de 33 mil triângulos, escalado para 0,36 m de largura. Substitui o carretel procedural da oficina.
 - Status: usado na garagem (`src/workshop-props.js`).
+
+## Painel de ferramentas
+
+- **Knooling (Tools)**, por Giebel (@Giebel): https://sketchfab.com/3d-models/knooling-tools-0981604df2d5423d91cd9534abcf5c45
+- Licença: **CC Attribution-ShareAlike** (CC BY-SA). Uso comercial permitido, com crédito ao autor. A versão modificada precisa ser distribuída sob a mesma licença.
+- Alterações: malha reduzida de cerca de 50 mil para cerca de 20 mil triângulos, textura de 1k, escalado para 2,2 m de comprimento e fixado na parede do fundo, no lugar da placa MOTOR LAB RACING.
+- Status: usado na garagem (`src/workshop-props.js`).
+
+## Pneus de corrida
+
+- **F1 Tyres Pack 2022 - Hard - Medium - Soft**, por zordew (@zordewgfx): https://sketchfab.com/3d-models/f1-tyres-pack-2022-hard-medium-soft-307a0557dde44cf1a7f6f2d1958c383d
+- Licença: **CC Attribution** (CC BY). Uso comercial permitido, com crédito ao autor.
+- Alterações: só a borracha dos três compostos (hard, medium, soft), sem aros, freios e parafusos; centrada, com o eixo na vertical e escalada para o pneu da pista (0,654 m de diâmetro). Usada nas barreiras de pneus da pista e nos quatro pneus reserva do suporte da garagem, em escala menor.
+- Status: usado no jogo (`src/barrier-tyres.js`, `src/world.js`, `src/workshop-props.js`).

@@ -119,7 +119,8 @@ main[data-pre-grid][data-garage-ready="true"] #garage { visibility: visible; }
 [data-pre-grid] .circuit-card,
 main[data-pre-grid][data-loading="true"] .circuit-card {
   display: flex;
-  align-items: center;
+  /* O mapa começa na altura do rótulo "Selecionar traçado", não centralizado no bloco. */
+  align-items: flex-start;
   justify-content: space-between;
   gap: 20px;
   width: 100%;
@@ -150,9 +151,9 @@ main[data-pre-grid][data-ready="true"] .loading-status:not([data-error="true"]) 
 main[data-pre-grid][data-refreshing] #conditions { display: grid; }
 main[data-pre-grid][data-refreshing] .record { display: flex; }
 main[data-pre-grid][data-refreshing] #start { display: inline-flex; }
+/* Durante a troca de clima/hora o status fica no fluxo, empurrando o conteúdo; em absoluto ele cobria ENTRAR NA PISTA. */
 main[data-pre-grid][data-refreshing] .loading-status {
-  position: absolute;
-  bottom: calc(100% + 14px);
+  position: static;
   margin: 0;
 }
 main[data-pre-grid][data-refreshing] .loading-flow { display: block; }
@@ -510,7 +511,7 @@ main[data-entering]::after {
   [data-pre-grid] .circuit-copy .record .label { font-size: var(--text-2xs); }
   [data-pre-grid] #menu-best { color: var(--c-f5eee0); font-size: var(--text-2xs); }
   [data-pre-grid] .menu-map {
-    align-self: center;
+    align-self: start;
     width: 104px;
     height: auto;
     padding: 2px;

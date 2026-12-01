@@ -119,6 +119,46 @@ function floorPaint() {
       ctx.fill();
     }
     ctx.restore();
+    // Rastros de pneu saindo do kart: duas linhas finas que vão desvanecendo.
+    ctx.save();
+    ctx.globalCompositeOperation = 'multiply';
+    for (const [x, z, dz, bulge, length, alpha] of [[.95, -.6, -.14, .05, 1.5, .15], [.95, .88, .1, -.04, 1.4, .13]]) {
+      const gradient = ctx.createLinearGradient(px(x), py(z), px(x + length), py(z + dz));
+      gradient.addColorStop(0, `rgba(24, 26, 24, ${alpha})`);
+      gradient.addColorStop(1, 'rgba(24, 26, 24, 0)');
+      ctx.strokeStyle = gradient;
+      ctx.lineWidth = 2;
+      for (const side of [-.045, .045]) {
+        ctx.beginPath();
+        ctx.moveTo(px(x), py(z + side));
+        ctx.quadraticCurveTo(px(x + length / 2), py(z + dz / 2 + bulge + side), px(x + length), py(z + dz + side));
+        ctx.stroke();
+      }
+    }
+    // Pingos de óleo perto do gerador, do macaco e dos galões, com dois rastros afunilados.
+    const stain = random(4242);
+    const drip = (x, z, r, alpha) => {
+      const cx = px(x), cy = py(z), sx = r * 1024 / floorWidth, sy = r * 1024 / bayDepth * (.7 + stain() * .5);
+      const gradient = ctx.createRadialGradient(cx, cy, 0, cx, cy, sx);
+      gradient.addColorStop(0, `rgba(14, 16, 16, ${alpha})`);
+      gradient.addColorStop(.6, `rgba(18, 20, 20, ${alpha * .6})`);
+      gradient.addColorStop(1, 'rgba(18, 20, 20, 0)');
+      ctx.fillStyle = gradient;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, sx, sy, stain() * Math.PI, 0, 2 * Math.PI);
+      ctx.fill();
+    };
+    for (const [x, z, r, alpha] of [
+      [-2.02, -1.31, .045, .26], [-2.31, -1.52, .03, .22], [-2.14, -1.12, .022, .2],
+      [-3.33, -1.12, .04, .24], [-3.07, -1.41, .025, .22], [-2.93, -2.31, .035, .24], [-3.25, -2.58, .028, .2],
+    ]) drip(x, z, r, alpha);
+    for (const [x, z, r, tx, tz, alpha] of [[-2.31, -1.52, .03, .12, .05, .2], [-3.07, -1.41, .025, -.04, .18, .18]]) {
+      for (let i = 0; i < 3; i++) {
+        const f = i / 3, k = .4 + .6 * f;
+        drip(x + tx * (1 - f), z + tz * (1 - f), r * k, alpha * k);
+      }
+    }
+    ctx.restore();
     ctx.globalCompositeOperation = 'destination-out';
     ctx.fillStyle = '#0006';
     for (let i = 0; i < 9200; i++) ctx.fillRect(rng() * 1024, rng() * 1024, 1 + rng() * 3, 1 + rng() * 3);
@@ -133,7 +173,6 @@ function buildWorkshop(scene, renderer) {
   const ceiling = standard(0x4a5363, .90);
   const plaster = standard(0xa5a094, .88);
   const yellow = standard(0xffd433, .69, .08);
-  const tire = standard(0x222529, .88);
   const fixture = new T.MeshBasicMaterial({color:0xfff0d1, toneMapped:false});
   const faces = new Map();
   function box(material, x, y, z, width, height, depth, angle = 0) {
@@ -186,60 +225,43 @@ function buildWorkshop(scene, renderer) {
   }
   box(dark, .48, 2.62, portalZ + .30, 3.9, .068, .14);
   box(fixture, .48, 2.593, portalZ + .36, 3.83, .020, .019);
-  for (let x = -6.1; x < -1.9; x += .62) box(steel, x, 1.72, portalZ + .14, .024, 3.4, .025);
 
   box(dark, -2.86, 1.054, -3.24, .33, .031, .31);
   box(steel, -2.86, 1.08, -3.24, .115, .04, .043);
-
-  // Lathe profile with a flat tread and rounded shoulders, scaled to the
-  // diameter and axle width of the corresponding garage kart tyres.
-  const slick = new T.LatheGeometry([
-    [.306, -.43], [.32, -.49], [.397, -.50], [.462, -.45], [.49, -.35],
-    [.50, -.22], [.50, .22], [.49, .35], [.462, .45], [.397, .50],
-    [.32, .49], [.306, .43], [.306, -.43],
-  ].map(([radius, depth]) => new T.Vector2(radius, depth)), 28).rotateX(Math.PI / 2);
+  // Suporte dos pneus reserva: dois montantes com pés e plataforma de esmalte a 26 cm do chão, com borda amarela.
   const rackCenterX = 0, rackCenterZ = -2.15;
   for (const x of [rackCenterX - .70, rackCenterX + .70]) {
     box(steel, x, .212, rackCenterZ, .038, .424, .038);
     box(fastener, x, .424, rackCenterZ, .06, .032, .06);
     box(dark, x, .030, rackCenterZ, .096, .04, .33);
   }
-  box(steel, rackCenterX, .052, rackCenterZ, 1.43, .04, .37);
+  box(enamel, rackCenterX, .26, rackCenterZ, 1.43, .04, .37);
+  box(yellow, rackCenterX, .26, rackCenterZ + .187, 1.43, .042, .012);
   box(enamel, rackCenterX, .102, rackCenterZ - .137, 1.40, .078, .031);
   box(yellow, rackCenterX, .062, rackCenterZ + .197, .21, .030, .009);
-  const spareTyres = [
-    [-.51, .323, .153], [-.16, .248, .120], [.16, .248, .120], [.51, .323, .153],
-  ];
-  const storedSlicks = new T.InstancedMesh(slick, tire, spareTyres.length);
-  const wheelTransform = new T.Object3D();
-  for (const [i, [offset, diameter, width]] of spareTyres.entries()) {
-    wheelTransform.position.set(rackCenterX + offset, .072 + diameter / 2, rackCenterZ);
-    wheelTransform.rotation.set(0, .26, 0);
-    wheelTransform.scale.set(diameter, diameter, width);
-    wheelTransform.updateMatrix();
-    storedSlicks.setMatrixAt(i, wheelTransform.matrix);
-  }
-  storedSlicks.castShadow = storedSlicks.receiveShadow = true;
-  scene.add(storedSlicks);
 
-  // Uma placa só, com a mesma identidade: fundo marinho, faixa amarela contínua, mesma borda e
-  // as mesmas fontes. A marca fica na metade esquerda e o 06 BOX na direita.
-  const boardArt = paintTexture(2048, 512, ctx => {
+
+  // Placa vertical: a marca em cima e o 06 BOX embaixo, na mesma moldura, fundo, faixa amarela e fontes.
+  const boardArt = paintTexture(1024, 1024, ctx => {
     ctx.fillStyle = '#14243b';
-    ctx.fillRect(0, 0, 2048, 512);
+    ctx.fillRect(0, 0, 1024, 1024);
     ctx.fillStyle = '#ffd433';
-    ctx.fillRect(0, 0, 2048, 25);
+    ctx.fillRect(0, 0, 1024, 25);
     ctx.strokeStyle = '#718096';
     ctx.lineWidth = 8;
-    ctx.strokeRect(18, 18, 2012, 476);
+    ctx.strokeRect(18, 18, 988, 988);
     ctx.fillStyle = '#d9d3c8';
-    for (const x of [39, 2009]) for (const y of [40, 472]) {
+    for (const x of [39, 985]) for (const y of [40, 984]) {
       ctx.beginPath();
       ctx.arc(x, y, 7, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Metade esquerda: a marca.
+    // Metade de cima: a marca.
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, 1024, 512);
+    ctx.clip();
     ctx.fillStyle = '#ffd433';
     for (let i = 0; i < 3; i++) {
       ctx.beginPath();
@@ -259,57 +281,68 @@ function buildWorkshop(scene, renderer) {
     ctx.fillStyle = '#aeb9c6';
     ctx.font = 'bold 27px monospace';
     ctx.fillText('KARTING  /  VALE DO CEDRO', 256, 429);
+    ctx.restore();
 
     // Divisória dourada entre as metades.
     ctx.fillStyle = 'rgba(255, 212, 51, 0.55)';
-    ctx.fillRect(1018, 96, 6, 320);
+    ctx.fillRect(96, 508, 832, 6);
 
-    // Metade direita: 06 BOX.
+    // Metade de baixo: 06 BOX.
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 512, 1024, 512);
+    ctx.clip();
+    ctx.translate(0, 512);
     ctx.fillStyle = '#f2ead9';
     ctx.font = '900 280px sans-serif';
-    ctx.fillText('06', 1024 + 52, 344);
+    ctx.fillText('06', 52, 344);
     ctx.fillStyle = '#ffd433';
-    ctx.fillRect(1024 + 434, 125, 8, 243);
+    ctx.fillRect(434, 125, 8, 243);
     ctx.font = '900 139px sans-serif';
-    ctx.fillText('BOX', 1024 + 504, 287);
+    ctx.fillText('BOX', 504, 287);
     ctx.fillStyle = '#aeb9c6';
     ctx.font = 'bold 31px monospace';
-    ctx.fillText('VALE DO CEDRO', 1024 + 511, 349);
-
-    // Faixa quadriculada e nome da equipe no rodapé da metade direita.
+    ctx.fillText('VALE DO CEDRO', 511, 349);
     for (let i = 0; i < 12; i++) {
       ctx.fillStyle = i % 2 ? '#d9d3c8' : '#14243b';
-      ctx.fillRect(1024 + 52 + i * 32, 464, 32, 16);
+      ctx.fillRect(52 + i * 32, 464, 32, 16);
       ctx.fillStyle = i % 2 ? '#14243b' : '#d9d3c8';
-      ctx.fillRect(1024 + 52 + i * 32, 480, 32, 16);
+      ctx.fillRect(52 + i * 32, 480, 32, 16);
     }
     ctx.fillStyle = '#f2ead9';
     ctx.font = 'bold 29px monospace';
-    ctx.fillText('MOTOR LAB RACING', 1024 + 643, 489);
+    ctx.fillText('MOTOR LAB RACING', 643, 489);
+    ctx.restore();
   });
   const logoMount = new T.Mesh(
-    new T.BoxGeometry(3.76, .96, .08),
+    new T.BoxGeometry(1.92, 1.92, .08),
     new T.MeshStandardMaterial({color:0x192b44, roughness:.54, metalness:.22}),
   );
-  logoMount.position.set(-4.1, 2.15, portalZ + .26);
+  logoMount.position.set(0, 0, 0);
   logoMount.rotation.z = 0;
   const logoBoard = new T.Mesh(
-    new T.PlaneGeometry(3.68, .92),
+    new T.PlaneGeometry(1.84, 1.84),
     new T.MeshStandardMaterial({map:boardArt, roughness:.78, emissive:0x555653, emissiveMap:boardArt, emissiveIntensity:.27}),
   );
-  logoBoard.position.set(-4.1, 2.15, portalZ + .32);
+  logoBoard.position.set(0, 0, .06);
   logoBoard.rotation.z = 0;
   const logoMountSpacers = new T.Mesh(
     new T.BoxGeometry(.08, .08, .13),
     new T.MeshStandardMaterial({color:0x778796, roughness:.42, metalness:.68}),
   );
-  logoMountSpacers.position.set(-4.1, 2.15, portalZ + .14);
-  const spacers = [-1.5, -.5, .5, 1.5].map(offset => {
+  logoMountSpacers.position.set(0, 0, -.12);
+  const spacers = [[-.6, -.6], [.6, -.6], [-.6, .6], [.6, .6]].map(([dx, dy]) => {
     const spacer = logoMountSpacers.clone();
-    spacer.position.x += offset;
+    spacer.position.x += dx;
+    spacer.position.y += dy;
     return spacer;
   });
-  scene.add(logoMount, ...spacers, logoBoard);
+  // Placa da marca e do 06 BOX na parede lateral esquerda (onde estava o 06 BOX); o grupo gira para a face olhar para +X.
+  const signRig = new T.Group();
+  signRig.position.set(-6.205, 2.1, -2.3);
+  signRig.rotation.y = Math.PI / 2;
+  signRig.add(logoMount, ...spacers, logoBoard);
+  scene.add(signRig);
 
   // Group the repeated architecture by material and keep the static transforms on the GPU.
   const unit = new T.BoxGeometry(1, 1, 1);
@@ -327,6 +360,88 @@ function buildWorkshop(scene, renderer) {
     scene.add(batch);
   }
   return floor;
+}
+
+// Poeira no feixe da luz principal: poucas partículas lentas, sempre dentro do cone do spot.
+function buildDust(scene, count = 90) {
+  const positions = new Float32Array(count * 3);
+  const seeds = new Float32Array(count);
+  const rng = random(913);
+  for (let i = 0; i < count; i++) {
+    positions[i * 3] = (rng() - .5) * 2.2;
+    positions[i * 3 + 1] = .35 + rng() * 2.1;
+    positions[i * 3 + 2] = (rng() - .5) * 1.8;
+    seeds[i] = rng() * Math.PI * 2;
+  }
+  const geometry = new T.BufferGeometry();
+  geometry.setAttribute('position', new T.BufferAttribute(positions, 3));
+  const material = new T.PointsMaterial({color:0xfff1d6, size:.02, transparent:true, opacity:.5, depthWrite:false, blending:T.AdditiveBlending, toneMapped:false});
+  const points = new T.Points(geometry, material);
+  points.frustumCulled = false;
+  scene.add(points);
+  let time = 0;
+  return {
+    update(dt, animate) {
+      if (!animate) return;
+      time += dt;
+      const attribute = geometry.attributes.position;
+      for (let i = 0; i < count; i++) {
+        attribute.setX(i, positions[i * 3] + Math.sin(time * .18 + seeds[i]) * .05);
+        attribute.setY(i, positions[i * 3 + 1] + Math.cos(time * .14 + seeds[i]) * .03);
+      }
+      attribute.needsUpdate = true;
+    },
+  };
+}
+
+// Vapor de aquecimento: poucas baforas brancas saindo do escapamento, quase invisíveis.
+const exhaustOutlet = new T.Vector3(.36, .27, -.77), exhaustAnchor = new T.Vector3(), exhaustDir = new T.Vector3();
+function buildExhaustVapor(scene, count = 16) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  const glow = ctx.createRadialGradient(32, 32, 2, 32, 32, 31);
+  glow.addColorStop(0, 'rgba(255,255,255,1)');
+  glow.addColorStop(.5, 'rgba(255,255,255,.4)');
+  glow.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, 64, 64);
+  const map = new T.CanvasTexture(canvas);
+  const rng = random(677);
+  // Idade negativa = ainda não nasceu; os nascimentos ficam escalonados.
+  const puffs = Array.from({length:count}, () => {
+    const material = new T.SpriteMaterial({map, color:0xd9e2e6, transparent:true, opacity:0, depthWrite:false, toneMapped:false});
+    const sprite = new T.Sprite(material);
+    scene.add(sprite);
+    return {sprite, material, origin:new T.Vector3(), age:-rng() * 2.4, life:0, seed:rng() * Math.PI * 2};
+  });
+  return {
+    update(dt, animate, anchor, direction) {
+      if (!animate) {
+        for (const puff of puffs) puff.sprite.visible = false;
+        return;
+      }
+      for (const puff of puffs) {
+        puff.age += dt;
+        if (puff.age >= puff.life) {
+          puff.age = 0;
+          puff.life = 1.6 + rng() * .8;
+          puff.origin.set(anchor.x + (rng() - .5) * .024, anchor.y + (rng() - .5) * .012, anchor.z + (rng() - .5) * .024);
+        }
+        const {sprite, material, origin, seed} = puff;
+        sprite.visible = puff.age >= 0;
+        if (!sprite.visible) continue;
+        const t = puff.age / puff.life, drift = .18 * puff.age, wobble = Math.sin(puff.age * 2.1 + seed) * .012;
+        sprite.position.set(origin.x + direction.x * drift - direction.z * wobble, origin.y + .12 * puff.age, origin.z + direction.z * drift + direction.x * wobble);
+        sprite.scale.setScalar(.05 + .09 * t);
+        material.opacity = .16 * Math.sin(Math.PI * t);
+      }
+    },
+    dispose() {
+      for (const {material} of puffs) material.dispose();
+      map.dispose();
+    },
+  };
 }
 
 function buildApron(scene) {
@@ -500,10 +615,12 @@ export function createGaragePreview(renderer, canvas, kartBody, contact, initial
   const camera = new T.PerspectiveCamera(36, 1, .04, 100);
   scene.background = new T.Color(0x343c40);
   scene.environment = workshopEnvironment();
+  scene.fog = new T.Fog(0x343c40, 18, 70);
 
   const floor = buildWorkshop(scene, renderer);
   if (workshopProps) scene.add(workshopProps);
   const exterior = buildApron(scene);
+  const dust = buildDust(scene);
   const key = new T.SpotLight(0xfff0dc, 143, 16, .74, .62, 2);
   key.position.set(1.55, 3.22, 2.58);
   key.target.position.set(0, .15, -.05);
@@ -518,7 +635,11 @@ export function createGaragePreview(renderer, canvas, kartBody, contact, initial
   const benchLight = new T.SpotLight(0xebefff, 15, 10, .77, .76, 2);
   benchLight.position.set(-3.35, 3.04, -.91);
   benchLight.target.position.set(-3.36, 1.4, -3.2);
-  scene.add(key, key.target, bounce, rim, benchLight, benchLight.target);
+  // Contraluz atrás do kart: separa o azul do kart da parede azul-marinho.
+  const back = new T.SpotLight(0xdde7ff, 34, 9, .55, .7, 2);
+  back.position.set(.2, 2.3, -2.4);
+  back.target.position.set(0, .6, .4);
+  scene.add(key, key.target, bounce, rim, benchLight, benchLight.target, back, back.target);
 
   const group = buildKart(scene, kartBody && clone(kartBody), {preserveAuthoredElbows:true});
   const parked = {x:0, z:0, angle:Math.PI / 2 + .40, steer:0, spin:0};
@@ -534,6 +655,8 @@ export function createGaragePreview(renderer, canvas, kartBody, contact, initial
   const owned = resourceSets();
   collectResources(scene, ...owned);
   owned[2].add(scene.environment);
+  // Criado depois de collectResources: o dispose() abaixo libera estes materiais e a textura.
+  const vapor = buildExhaustVapor(scene);
 
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   const light = {skyTop:new T.Color(), skyBase:new T.Color(), fixture:new T.Color(), phase:0, night:0, outside:0};
@@ -545,6 +668,7 @@ export function createGaragePreview(renderer, canvas, kartBody, contact, initial
   let phase = desiredPhase, wetness = desiredWet;
   let width = 0, height = 0, lastFrame = 0, clock = 0;
   let disposed = false, dirty = true, previousMotion = motion.matches;
+  let dolly = null; // {t, resolve}: garage push-in toward the kart before the track starts.
   return {
     setPanorama(map) {
       if (disposed) return;
@@ -555,6 +679,12 @@ export function createGaragePreview(renderer, canvas, kartBody, contact, initial
       desiredPhase = times[hour].phase;
       desiredWet = Number(wet);
       dirty = true;
+    },
+    enterTrack() {
+      if (disposed) return Promise.resolve();
+      dirty = true;
+      dolly?.resolve(); // ponytail: a second push ends the first at once; the start button is busy-guarded anyway.
+      return new Promise(resolve => { dolly = { t: 0, resolve }; });
     },
     render(now) {
       if (disposed || (lastFrame && document.hidden)) return;
@@ -587,14 +717,27 @@ export function createGaragePreview(renderer, canvas, kartBody, contact, initial
       scene.environmentIntensity = .81 + light.night * .19;
       floor.roughness = lerp(.73, .65, wetness);
       exterior.update(dt, wetness, light, animate);
+      dust.update(dt, animate);
+      // Lâmpada da bancada: uma piscada rara, como reator velho; no modo de movimento reduzido fica firme.
+      benchLight.intensity = 15 * (animate && Math.sin(clock * 11.7) * Math.sin(clock * 3.1) > .985 ? .8 : 1);
       if (animate) clock += dt;
       idle.lean = animate ? Math.sin(clock * .45) * .018 + Math.sin(clock * 1.61) * .006 : 0;
       idle.pitch = animate ? Math.sin(clock * 1.61 - .65) * .015 : 0;
       idle.look = animate ? Math.sin(clock * .63) * .046 + Math.sin(clock * .31) * .055 : 0;
       parked.steer = animate ? Math.sin(clock * .69) * .035 : 0;
       group.update(parked, resized || !animate ? 0 : dt, idle);
+      // Âncora e direção seguem a pose real do kart (matriz do grupo já atualizada pelo update acima).
+      group.group.updateWorldMatrix(true, false);
+      vapor.update(resized ? 0 : dt, animate, group.group.localToWorld(exhaustAnchor.copy(exhaustOutlet)), exhaustDir.set(0, 0, -1).transformDirection(group.group.matrixWorld));
       const slide = animate ? Math.sin(clock * .29) * .13 : 0;
       camera.position.set(2.36 + slide, 1.23 + slide * .10, 3.57 - slide * .37);
+      if (dolly) {
+        // True dolly: moves the camera toward the kart; FOV and view offset stay untouched.
+        dolly.t = Math.min(1, dolly.t + dt / .5);
+        const eased = dolly.t * dolly.t * (3 - 2 * dolly.t);
+        camera.position.lerp(lookAt, eased * .3);
+        if (dolly.t === 1) dolly.resolve(); // Idempotent; the pushed pose holds until dispose.
+      }
       camera.lookAt(lookAt);
       const mainTarget = renderer.getCanvasTarget();
       renderer.setCanvasTarget(target);
@@ -616,11 +759,13 @@ export function createGaragePreview(renderer, canvas, kartBody, contact, initial
     dispose() {
       if (disposed) return;
       disposed = true;
+      dolly?.resolve();
       exterior.reflection.dispose();
       key.shadow.dispose();
       owned.forEach((items, i) => {
         for (const item of items) if (!shared[i].has(item)) item.dispose();
       });
+      vapor.dispose();
       scene.clear();
       target.dispose();
       if (canvas.dataset.engine) canvas.getContext('webgpu')?.unconfigure();

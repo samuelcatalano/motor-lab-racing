@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loadBarrierTyres } from './barrier-tyres.js';
 
 // Objetos da oficina: a maior parte vem de tools/blender/workshop-props.py (um GLB só, já nas
 // coordenadas da garagem). Carrinho, macaco, gerador, galões e extintor vêm de modelos baixados do
@@ -15,14 +16,59 @@ const FUEL_CANS_AT = { x: -3.1, z: -2.45 };
 const BENCH_AT = { x: -3.76, z: -3.14 };
 // Carretel de mangueira do Sketchfab, na parede à direita da bancada. O centro do tambor fica a 0,41 m da base do GLB.
 const HOSE_REEL_AT = { x: -2.59, y: 1.25, z: -3.46 };
+// Suporte dos pneus reserva (quatro pneus F1 hard/medium/soft em escala de kart), no centro do fundo da garagem.
+const SPARE_RACK_AT = { x: 0, z: -2.15 };
+// Topo da plataforma do suporte (ver garage-view.js): os pneus reserva apoiam aqui.
+const SPARE_DECK_TOP = .28;
+// Painel de ferramentas (Sketchfab) na parede do fundo, onde estava a placa MOTOR LAB RACING: face na parede, centro a 2,15 m.
+const TOOL_BOARD_AT = { x: -4.1, y: 2.15, z: -3.49 };
 // Extintor preso na parede, com a base a 0,85 m do piso (centro a 1,15 m), acima da cabeça do piloto.
 const EXTINGUISHER_AT = { x: -1.85, y: .85, z: -3.175 };
+
+// Gerador determinístico (mulberry32): o mesmo pano sai igual a cada carregamento.
+function seeded(seed) {
+  let a = seed;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// Pano sujo de graxa: chapa de tecido amarrotada, com manchas escuras pintadas numa textura de canvas.
+function greaseRag(seed) {
+  const rng = seeded(seed);
+  const geometry = new THREE.PlaneGeometry(.5, .38, 14, 10).rotateX(-Math.PI / 2);
+  const position = geometry.attributes.position;
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i), z = position.getZ(i);
+    position.setY(i, .014 + .012 * Math.sin(x * 9 + rng() * 2) * Math.cos(z * 7) + .006 * rng());
+  }
+  geometry.computeVertexNormals();
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#5b5e56';
+  ctx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 110; i++) {
+    ctx.fillStyle = `rgba(14, 13, 10, ${.35 + rng() * .55})`;
+    ctx.beginPath();
+    ctx.ellipse(rng() * 256, rng() * 256, 6 + rng() * 26, 4 + rng() * 18, rng() * Math.PI, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Sem isto o canvas fica em espaço linear e o pano sai claro demais (a "faixa branca" sob os pneus).
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const material = new THREE.MeshStandardMaterial({map, roughness: .95, side: THREE.DoubleSide});
+  return new THREE.Mesh(geometry, material);
+}
 
 export async function loadWorkshopProps(manager) {
   // Caminho lido só no carregamento: nos testes do Node, import.meta.env não existe.
   const BASE = import.meta.env.BASE_URL + 'assets/garage/';
   const loader = new GLTFLoader(manager);
-  const [workshop, chest, jack, generator, cans, extinguisher, bench, hose] = await Promise.all([
+  const [workshop, chest, jack, generator, cans, extinguisher, bench, hose, toolBoardGlb] = await Promise.all([
     loader.loadAsync(BASE + 'workshop-props.glb'),
     loader.loadAsync(BASE + 'rolling-tool-chest.glb'),
     loader.loadAsync(BASE + 'trolley-jack.glb'),
@@ -31,17 +77,44 @@ export async function loadWorkshopProps(manager) {
     loader.loadAsync(BASE + 'fire-extinguisher.glb'),
     loader.loadAsync(BASE + 'workbench.glb'),
     loader.loadAsync(BASE + 'garden-hose-reel.glb'),
+    loader.loadAsync(BASE + 'knooling-tools.glb'),
   ]);
+  const tyres = await loadBarrierTyres(manager);
   const group = new THREE.Group();
   bench.scene.position.set(BENCH_AT.x, 0, BENCH_AT.z);
   group.add(bench.scene);
   hose.scene.position.set(HOSE_REEL_AT.x, HOSE_REEL_AT.y - .41, HOSE_REEL_AT.z);
   group.add(hose.scene);
+  // Pneus reserva: o pneu F1 tem 0,654 m de diâmetro; cada um é escalado para o diâmetro do suporte
+  // e fica de pé (eixo em Z), com o mesmo giro e a mesma altura de antes.
+  for (const [offset, diameter, compound] of [[-.51, .323, 'hard'], [-.16, .248, 'medium'], [.16, .248, 'soft'], [.51, .323, 'hard']]) {
+    const standing = new THREE.Group();
+    standing.rotation.x = Math.PI / 2;
+    standing.add(tyres[compound].clone());
+    const spare = new THREE.Group();
+    spare.rotation.y = .26;
+    spare.add(standing);
+    spare.scale.setScalar(diameter / .654);
+    spare.position.set(SPARE_RACK_AT.x + offset, SPARE_DECK_TOP + diameter / 2, SPARE_RACK_AT.z);
+    group.add(spare);
+  }
+  // O modelo vem deitado: primeiro fica em pé (face para +Z), depois o grupo externo gira para a face olhar para +X.
+  const standing = new THREE.Group();
+  standing.rotation.x = Math.PI / 2;
+  standing.add(toolBoardGlb.scene);
+  // Painel de ferramentas um pouco mais discreto: tira um pouco do brilho para dar foco ao kart.
+  toolBoardGlb.scene.traverse(object => {
+    if (object.isMesh && object.material?.color) object.material.color.multiplyScalar(.82);
+  });
+  const toolBoard = new THREE.Group();
+  toolBoard.position.set(TOOL_BOARD_AT.x, TOOL_BOARD_AT.y, TOOL_BOARD_AT.z);
+  toolBoard.add(standing);
+  group.add(toolBoard);
   group.add(workshop.scene);
   chest.scene.position.set(CHEST_AT.x, 0, CHEST_AT.z);
   group.add(chest.scene);
-  // O cabo do modelo sai para +X; gira -90° em Y para ele apontar para +Z.
-  jack.scene.rotation.y = -Math.PI / 2;
+  // O cabo do modelo sai para +X; gira -135° em Y (45° para a esquerda da posição anterior, de -90°, vista da câmera da garagem).
+  jack.scene.rotation.y = -3 * Math.PI / 4;
   jack.scene.position.set(JACK_AT.x, 0, JACK_AT.z);
   group.add(jack.scene);
   generator.scene.position.set(GENERATOR_AT.x, 0, GENERATOR_AT.z);
@@ -57,6 +130,51 @@ export async function loadWorkshopProps(manager) {
     new THREE.MeshStandardMaterial({ color: 0x1b2330, roughness: .6 }));
   bracket.position.set(EXTINGUISHER_AT.x, EXTINGUISHER_AT.y + .30, EXTINGUISHER_AT.z - .13);
   group.add(bracket);
+  // Pneus usados tombados no chão, em escala de kart (diâmetro 0,327 m), nos cantos livres da garagem.
+  const usedTyres = [
+    {at: [-1.2, .5], compound: 'medium', yaw: .0},
+    {at: [-5.0, -.2], compound: 'soft', yaw: .9},
+    {at: [-1.0, 1.2], compound: 'hard', yaw: 2.7},
+    {at: [-4.3, -.2], compound: 'soft', yaw: 5.1},
+    {at: [-3.7, -.5], compound: 'medium', yaw: 4.5},
+    {at: [-2.6, -.2], compound: 'hard', yaw: .9},
+  ];
+  for (const used of usedTyres) {
+    const scale = .5;
+    const mesh = tyres[used.compound].clone();
+    mesh.rotation.z = Math.PI / 2;
+    const tyre = new THREE.Group();
+    tyre.add(mesh);
+    tyre.scale.setScalar(scale);
+    tyre.position.set(used.at[0], .327 * scale, used.at[1]);
+    tyre.rotation.y = used.yaw;
+    group.add(tyre);
+  }
+  // Panos sujos de graxa jogados no chão, entre os pneus usados.
+  for (const [x, z, yaw, seed] of [[-1.6, 2.1, .3, 11], [-2.7, .3, 2.4, 13], [-0.5, 1.8, .9, 14], [-2.8, 1.0, 2.2, 15], [-3.5, .1, .4, 16]]) {
+    const rag = greaseRag(seed);
+    rag.position.set(x, 0, z);
+    rag.rotation.y = yaw;
+    group.add(rag);
+  }
+  // Poças pequenas de óleo: manchas escuras e brilhantes no chão, com borda irregular.
+  // Material com iridescência: o reflexo colorido do óleo sobre a água.
+  // Em ângulo rasante o Fresnel reflete as tiras de luz do teto e a poça vira uma mancha branca: o reflexo é
+  // reduzido e a superfície fica um pouco mais difusa.
+  const oil = new THREE.MeshPhysicalMaterial({color: 0x050608, roughness: .14, metalness: 0, envMapIntensity: .2, iridescence: .6, iridescenceIOR: 1.35, iridescenceThicknessRange: [250, 700]});
+  for (const [x, z, radius, seed] of [[-4.2, -.9, .28, 21], [-3.0, -.5, .24, 22], [-4.7, .9, .26, 23]]) {
+    const geometry = new THREE.CircleGeometry(radius, 24);
+    const rng = seeded(seed);
+    const position = geometry.attributes.position;
+    for (let i = 0; i < position.count; i++) {
+      const wobble = 1 + .18 * (rng() - .5);
+      position.setXY(i, position.getX(i) * wobble, position.getY(i) * wobble);
+    }
+    const puddle = new THREE.Mesh(geometry, oil);
+    puddle.rotation.x = -Math.PI / 2;
+    puddle.position.set(x, .004, z);
+    group.add(puddle);
+  }
   group.traverse(object => {
     if (object.isMesh) {
       object.castShadow = true;
