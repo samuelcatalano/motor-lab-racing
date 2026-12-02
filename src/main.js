@@ -26,6 +26,10 @@ const controlsDialog = get('controls-dialog');
 const controlsTrigger = get('controls-trigger');
 const controlsDialogClose = get('controls-dialog-close');
 const controlsDialogAction = get('controls-dialog-action');
+const sessionConfirmation = get('session-confirmation');
+const sessionConfirmCancel = get('session-confirm-cancel');
+const sessionConfirmAccept = get('session-confirm-accept');
+let sessionConfirmationOpener = null;
 let controlsOnboardingComplete = controlsOnboardingDone(storage);
 let controlsDialogOpener = null;
 let controlsDialogIsOnboarding = false;
@@ -217,6 +221,13 @@ function renderRecordPanel() {
   setText('history-count', pluralVoltas(count) + ' ' + COPY.lapsRecordedHere);
   renderEvolution(lapsOf(store, id, condition));
   setText('conditions-effect', wet ? COPY.effectWet : COPY.effectDry);
+}
+function renderPauseSummary() {
+  const best = bestOf(recordStore(), definition.id, conditionName());
+  setText('record-title', 'Tempos da sessão');
+  setText('pause-condition', periodNames[hour] + ' · ' + (wet ? 'Chuva' : 'Céu aberto') + ' · ' + (wet ? COPY.conditionWet : COPY.conditionDry));
+  setText('pause-last', timer.last > 0 ? format(timer.last) : '—');
+  setText('pause-best', best ? format(best.time) : '—');
 }
 function setHidden(element, hidden) {
   if (element.hidden !== hidden) element.hidden = hidden;
@@ -425,6 +436,8 @@ function mode(next) {
   if (next === 'drive' && conditionsBusy) return;
   state = next;
   document.querySelector('main').dataset.mode = next;
+  setHidden(get('pause-times'), next !== 'pause');
+  setHidden(get('pause-condition'), next !== 'pause');
   trackControl.disabled = next !== 'menu' || conditionsBusy;
   sound.setMode(next);
   const playing = next === 'drive';
@@ -462,6 +475,7 @@ function mode(next) {
     setText('mode', 'Pausado');
     get('start').querySelector('.primary-label').textContent = 'Voltar à pista';
     renderRecordPanel();
+    renderPauseSummary();
     get('start').focus();
   } else if (playing) {
     get('scene').focus({preventScroll:true});
@@ -470,6 +484,7 @@ function mode(next) {
 
 function openControlsDialog({onboarding = false, opener = controlsTrigger} = {}) {
   if (controlsDialog.open || transitioning) return;
+  if (audioSettings.open) audioSettings.open = false;
   controlsDialogOpener = opener?.isConnected ? opener : controlsTrigger;
   controlsDialogIsOnboarding = onboarding;
   controlsDialogConfirmed = false;
@@ -676,15 +691,53 @@ get('camera').addEventListener('click', () => {
   changeCamera();
   get('scene').focus({preventScroll:true});
 });
-get('restart').addEventListener('click', () => {
-  if (conditionsBusy) return;
-  reset();
-  startLights();
-  mode('drive');
+function hasSessionProgress() {
+  return time > 0 || timer.last > 0 || lapSpeeds.length > 0;
+}
+function performPauseAction(action) {
+  if (state !== 'pause' || conditionsBusy) return;
+  if (action === 'restart') {
+    reset();
+    startLights();
+    mode('drive');
+  } else if (action === 'garage') {
+    void returnToGarage();
+  }
+}
+function requestPauseAction(action, opener) {
+  if (state !== 'pause' || conditionsBusy) return;
+  if (!hasSessionProgress()) {
+    performPauseAction(action);
+    return;
+  }
+  if (audioSettings.open) audioSettings.open = false;
+  sessionConfirmationOpener = opener;
+  sessionConfirmation.dataset.action = action;
+  sessionConfirmation.returnValue = '';
+  const restart = action === 'restart';
+  setText('session-confirmation-title', restart ? 'Iniciar nova sessão?' : 'Voltar à garagem?');
+  setText('session-confirmation-copy', restart
+    ? 'Sua posição, tempo e progresso desta corrida serão perdidos.'
+    : 'Sua posição e o progresso desta corrida serão perdidos ao voltar à garagem.');
+  setText('session-confirm-accept', restart ? 'Nova sessão' : 'Voltar à garagem');
+  sessionConfirmation.showModal();
+  sessionConfirmCancel.focus({preventScroll: true});
+}
+get('restart').addEventListener('click', () => requestPauseAction('restart', get('restart')));
+get('return-garage').addEventListener('click', () => requestPauseAction('garage', get('return-garage')));
+sessionConfirmCancel.addEventListener('click', () => sessionConfirmation.close('cancel'));
+sessionConfirmAccept.addEventListener('click', () => {
+  const action = sessionConfirmation.dataset.action;
+  if (!action) return;
+  sessionConfirmation.close('confirm');
+  performPauseAction(action);
 });
-get('return-garage').addEventListener('click', () => {
-  if (conditionsBusy || state !== 'pause') return;
-  void returnToGarage();
+sessionConfirmation.addEventListener('close', () => {
+  const opener = sessionConfirmationOpener;
+  sessionConfirmationOpener = null;
+  delete sessionConfirmation.dataset.action;
+  if (sessionConfirmation.returnValue === 'confirm') return;
+  if (opener?.isConnected && !opener.hidden) opener.focus({preventScroll: true});
 });
 // Voltar à garagem sem recarregar: a pista sai com crossfade, a garagem volta por cima e a câmera recua em ~1 s.
 // O traçado continua carregado; o recorde do painel é recalculado antes de o menu reaparecer.
@@ -732,6 +785,7 @@ window.addEventListener('keydown', e => {
     if (drivingKeys.has(e.code)) blockedDrivingKeys.add(e.code);
     return;
   }
+  if (sessionConfirmation.open) return;
   if (transitioning && ['Enter', 'Space', 'Escape'].includes(e.code)) {
     e.preventDefault();
     skipTransition();

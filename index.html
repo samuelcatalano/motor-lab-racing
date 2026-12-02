@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="/src/tokens.css">
   <link rel="stylesheet" href="/src/style.css">
   <link rel="stylesheet" href="/src/menu.css">
+  <link rel="stylesheet" href="/src/pause.css">
   <link rel="stylesheet" href="/src/track-selector.css">
   <link rel="stylesheet" href="/src/loading.css">
   <title>Motor Lab Racing · Contra o relógio</title>
@@ -62,7 +63,7 @@
     <section id="menu" class="overlay" aria-labelledby="title">
       <div class="panel">
         <p class="eyebrow" id="mode">Contra o relógio</p>
-        <h1 id="title"><span class="race-title" translate="no">Motor Lab <em>Racing</em></span><span class="garage-title">Garagem</span></h1>
+        <h1 id="title"><span class="race-title" translate="no">Motor Lab <em>Racing</em></span><span class="garage-title">Garagem</span><span class="pause-title">Corrida pausada</span></h1>
         <p class="objective">Dê a volta mais rápida no traçado. Cruze a linha para começar o cronômetro.</p>
         <button id="track-card" class="track-card" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="track-dialog" disabled>
           <svg id="menu-map" class="track-card-map" viewBox="0 0 256 151" aria-hidden="true" focusable="false">
@@ -73,11 +74,16 @@
             <span class="label">Traçado</span>
             <strong id="track-name">Carregando circuito…</strong>
             <span id="track-meta" class="track-card-meta"></span>
+            <span id="pause-condition" class="pause-condition" hidden></span>
             <span id="track-card-record" class="track-card-record"></span>
           </span>
         </button>
         <section id="record-panel" class="record-panel" aria-labelledby="record-title">
           <h2 id="record-title" class="record-title">Recorde</h2>
+          <dl id="pause-times" class="pause-times" aria-label="Tempos da sessão" hidden>
+            <div><dt>Última volta</dt><dd id="pause-last">—</dd></div>
+            <div><dt>Recorde pessoal</dt><dd id="pause-best">—</dd></div>
+          </dl>
           <p id="menu-best" class="record-best">Sem volta registrada</p>
           <p id="record-last" class="record-last" hidden></p>
           <p id="record-goal" class="record-goal" hidden></p>
@@ -143,9 +149,16 @@
             <span>Controles de pilotagem</span>
             <svg class="controls-trigger-arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 5l7 7-7 7"/></svg>
           </button>
-          <button id="restart" type="button" hidden>Nova sessão</button>
-          <button id="return-garage" type="button" hidden>Voltar à garagem</button>
+          <button id="restart" type="button" hidden>
+            <svg class="pause-action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 7v5h-5M19.3 12a7.5 7.5 0 1 1-2-5.1L20 7"/></svg>
+            <span>Nova sessão</span>
+          </button>
+          <button id="return-garage" type="button" hidden>
+            <svg class="pause-action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m3 10 9-7 9 7v10h-6v-6H9v6H3z"/><path d="M7 10h10"/></svg>
+            <span>Voltar à garagem</span>
+          </button>
         </div>
+        <p class="pause-hint"><kbd>Esc</kbd> para retomar</p>
         </div>
       </div>
     </section>
@@ -232,6 +245,17 @@
         <p id="controls-dialog-footnote">O jogo fica pausado enquanto este guia estiver aberto.</p>
         <button id="controls-dialog-action" class="primary" type="button">FECHAR GUIA</button>
       </footer>
+    </div>
+  </dialog>
+  <dialog id="session-confirmation" class="session-confirmation" aria-labelledby="session-confirmation-title" aria-describedby="session-confirmation-copy">
+    <div class="session-confirmation-body">
+      <p class="session-confirmation-kicker">PROGRESSO NÃO SALVO</p>
+      <h2 id="session-confirmation-title">Encerrar corrida?</h2>
+      <p id="session-confirmation-copy" class="session-confirmation-copy">A posição e o progresso desta corrida serão perdidos.</p>
+      <div class="session-confirmation-actions">
+        <button id="session-confirm-cancel" type="button">Continuar corrida</button>
+        <button id="session-confirm-accept" class="primary" type="button">Confirmar</button>
+      </div>
     </div>
   </dialog>
   <script>
