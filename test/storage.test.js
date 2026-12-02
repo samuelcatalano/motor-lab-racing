@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readStored, writeStored, choiceKey, soundKey, SOUND_LEGACY_KEYS, STORAGE_PREFIX } from '../src/storage.js';
+import { readStored, writeStored, choiceKey, soundKey, SOUND_LEGACY_KEYS, STORAGE_PREFIX, CONTROLS_ONBOARDING_KEY, controlsOnboardingDone, confirmControlsOnboarding } from '../src/storage.js';
 
 // Chaves de recorde antigas (o armazenamento de recordes agora é records.js; aqui só se testa a cópia genérica).
 const bestKey = (trackId, wet = false) => STORAGE_PREFIX + 'best.' + trackId + (wet ? '.wet' : '');
@@ -47,4 +47,25 @@ test('missing or throwing storage degrades to null without throwing', () => {
   const broken = { getItem() { throw new Error('denied'); }, setItem() { throw new Error('denied'); } };
   assert.equal(readStored(broken, 'k'), null);
   assert.doesNotThrow(() => writeStored(broken, 'k', 'v'));
+});
+
+test('controls onboarding persists only an explicit confirmation under the versioned key', () => {
+  const storage = memory();
+  assert.equal(CONTROLS_ONBOARDING_KEY, STORAGE_PREFIX + 'controls-onboarding');
+  assert.equal(controlsOnboardingDone(storage), false);
+  assert.equal(storage.data.size, 0);
+
+  confirmControlsOnboarding(storage);
+
+  assert.equal(storage.data.size, 1);
+  assert.equal(storage.data.get(CONTROLS_ONBOARDING_KEY), '1');
+  assert.equal(controlsOnboardingDone(storage), true);
+});
+
+test('controls onboarding works when browser storage is inaccessible', () => {
+  const broken = { getItem() { throw new Error('denied'); }, setItem() { throw new Error('denied'); } };
+  assert.equal(controlsOnboardingDone(null), false);
+  assert.equal(controlsOnboardingDone(broken), false);
+  assert.doesNotThrow(() => confirmControlsOnboarding(null));
+  assert.doesNotThrow(() => confirmControlsOnboarding(broken));
 });

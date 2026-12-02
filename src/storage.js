@@ -3,6 +3,15 @@
 // Nada é apagado: o valor antigo fica no armazenamento, inofensivo.
 
 export const STORAGE_PREFIX = 'mlr.v1.';
+export const CONTROLS_ONBOARDING_KEY = STORAGE_PREFIX + 'controls-onboarding';
+
+export function controlsOnboardingDone(storage) {
+  return readStored(storage, CONTROLS_ONBOARDING_KEY) === '1';
+}
+
+export function confirmControlsOnboarding(storage) {
+  writeStored(storage, CONTROLS_ONBOARDING_KEY, '1');
+}
 
 // Lê a chave nova; se ausente, lê as antigas e copia o primeiro valor encontrado para a chave nova.
 export function readStored(storage, key, legacyKeys = []) {

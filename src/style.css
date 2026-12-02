@@ -574,26 +574,6 @@ main[data-loading="true"][data-ready="true"] .loading-lamp {
 .primary-arrow { font-size: 1.25em; line-height: 1; }
 main[data-loading="true"][data-ready="true"] .primary-ready { opacity: 1; transform: translateY(0); }
 
-.controls-help { width: min(100%, 490px); margin-top: 14px; }
-.controls-heading {
-  margin: 0;
-  color: var(--muted);
-  font: 750 var(--text-2xs)/1 var(--digits);
-  letter-spacing: .12em;
-  text-transform: uppercase;
-}
-.keys {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px 14px;
-  margin: 14px 0 0;
-  color: var(--muted);
-  font-size: var(--text-2xs);
-}
-
-.keys dt { margin: 0; }
-.keys dd { margin: 6px 0 0; }
-
 kbd {
   display: inline-block;
   min-width: 1.5em;
@@ -915,7 +895,6 @@ kbd {
   .circuit-card { margin-bottom: 10px; padding-block: 5px; }
   .conditions { margin-bottom: 10px; }
   .record { padding-block: 8px; margin-bottom: 9px; }
-  .keys { margin-top: 13px; }
 }
 
 @media (max-width: 900px) and (orientation: landscape) and (max-height: 520px) {

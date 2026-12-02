@@ -7,7 +7,7 @@ import { times } from './conditions.js';
 import { hudFields, hudStatus, writeHud, lapNote, splitNote } from './ui/hud.js';
 import { makePicker, closeOpenPicker } from './ui/picker.js';
 import { COPY } from './copy.js';
-import { choiceKey, choiceLegacyKeys, readStored, writeStored } from './storage.js';
+import { choiceKey, choiceLegacyKeys, readStored, writeStored, controlsOnboardingDone, confirmControlsOnboarding } from './storage.js';
 import { loadRecords, persistLap, bestOf, countOf, lapsOf } from './records.js';
 import { formatLapTime, formatDelta, pluralVoltas } from './track-list.js';
 import { createTrackSelector } from './ui/track-selector.js';
@@ -22,6 +22,16 @@ let simulatedFailureSpent = false;
 if (location.search) history.replaceState(history.state, '', location.pathname + location.hash);
 let storage;
 try { storage = window.localStorage; } catch { storage = null; }
+const controlsDialog = get('controls-dialog');
+const controlsTrigger = get('controls-trigger');
+const controlsDialogClose = get('controls-dialog-close');
+const controlsDialogAction = get('controls-dialog-action');
+let controlsOnboardingComplete = controlsOnboardingDone(storage);
+let controlsDialogOpener = null;
+let controlsDialogIsOnboarding = false;
+let controlsDialogConfirmed = false;
+let onboardingAutoStartPending = false;
+let raceStartInProgress = false;
 const readChoice = key => readStored(storage, choiceKey(key), choiceLegacyKeys(key));
 const saveChoice = (key, value) => writeStored(storage, choiceKey(key), value);
 let definition = tracks.find(item => item.id === requestedTrackId)
@@ -111,6 +121,7 @@ function syncPickers() {
 let kart = spawn(track), camera = 0, time = 0, accumulator = 0;
 let state = 'menu', previous = 0, snap = true;
 const down = new Set();
+const blockedDrivingKeys = new Set();
 let countdownUntil = 0;
 let downloadStartedAt = null;
 const touch = new Map();
@@ -432,6 +443,9 @@ function mode(next) {
     get('start').removeAttribute('data-state');
     get('loading-status').hidden = true;
   }
+  if (next !== 'drive') {
+    for (const code of down) if (drivingKeys.has(code)) blockedDrivingKeys.add(code);
+  }
   down.clear();
   touch.clear();
   accumulator = 0;
@@ -453,6 +467,67 @@ function mode(next) {
     get('scene').focus({preventScroll:true});
   }
 }
+
+function openControlsDialog({onboarding = false, opener = controlsTrigger} = {}) {
+  if (controlsDialog.open || transitioning) return;
+  controlsDialogOpener = opener?.isConnected ? opener : controlsTrigger;
+  controlsDialogIsOnboarding = onboarding;
+  controlsDialogConfirmed = false;
+  for (const code of down) if (drivingKeys.has(code)) blockedDrivingKeys.add(code);
+  down.clear();
+  touch.clear();
+  controlsDialog.dataset.flow = onboarding ? 'onboarding' : 'help';
+  get('controls-dialog-kicker').textContent = onboarding ? 'PRIMEIRA LARGADA' : 'GUIA DE PILOTAGEM';
+  get('controls-dialog-copy').textContent = onboarding
+    ? 'Confira os comandos antes de assumir o kart. Ao confirmar, sua primeira sessão começa.'
+    : 'Consulte estes comandos quando quiser na garagem ou durante a pausa.';
+  get('controls-dialog-footnote').textContent = onboarding
+    ? 'A corrida só começa depois da sua confirmação.'
+    : 'O jogo fica pausado enquanto este guia estiver aberto.';
+  controlsDialogAction.textContent = onboarding ? 'PRONTO PARA PILOTAR' : 'FECHAR GUIA';
+  controlsTrigger.setAttribute('aria-expanded', 'true');
+  get('start').setAttribute('aria-expanded', 'true');
+  controlsDialog.showModal();
+  (onboarding ? controlsDialogAction : controlsDialogClose).focus({preventScroll: true});
+}
+
+controlsTrigger.addEventListener('click', () => openControlsDialog({opener: controlsTrigger}));
+controlsDialogClose.addEventListener('click', () => controlsDialog.close('dismiss'));
+controlsDialogAction.addEventListener('click', () => {
+  if (!controlsDialogIsOnboarding) {
+    controlsDialog.close('dismiss');
+    return;
+  }
+  if (state !== 'menu' || raceStartInProgress) return;
+  controlsDialogConfirmed = true;
+  controlsOnboardingComplete = true;
+  confirmControlsOnboarding(storage);
+  const autoStart = onboardingAutoStartPending;
+  onboardingAutoStartPending = false;
+  controlsDialog.close('confirmed');
+  if (autoStart) {
+    reset();
+    mode('drive');
+  } else {
+    get('start').click();
+  }
+});
+controlsDialog.addEventListener('click', event => {
+  if (event.target === controlsDialog) controlsDialog.close('backdrop');
+});
+controlsDialog.addEventListener('close', () => {
+  if (controlsDialogIsOnboarding && !controlsDialogConfirmed) onboardingAutoStartPending = false;
+  controlsTrigger.setAttribute('aria-expanded', 'false');
+  get('start').setAttribute('aria-expanded', 'false');
+  down.clear();
+  touch.clear();
+  const opener = controlsDialogOpener;
+  controlsDialogOpener = null;
+  controlsDialogIsOnboarding = false;
+  controlsDialogConfirmed = false;
+  if (opener?.isConnected && !opener.hidden) opener.focus({preventScroll: true});
+});
+
 function syncSound() {
   setText('sound', sound.enabled ? 'Som: ligado' : 'Som: desligado');
   get('sound').setAttribute('aria-pressed', String(sound.enabled));
@@ -558,26 +633,35 @@ function startGarageReveal() {
   void done.then(finish);
 }
 get('start').addEventListener('click', async () => {
-  if (conditionsBusy || transitioning) return;
-  requestLandscapeOnMobile();
-  void sound.activate();
-  sound.playUiCue('start');
-  get('start').dataset.state = 'starting';
-  if (state === 'menu' && selectedDefinition.id !== definition.id) {
-    if (!await switchTrack(selectedDefinition)) return;
-    reset();
-    mode('drive');
+  if (conditionsBusy || transitioning || raceStartInProgress) return;
+  if (state === 'menu' && !controlsOnboardingComplete) {
+    openControlsDialog({onboarding: true, opener: get('start')});
     return;
   }
-  if (state === 'menu') {
-    reset();
-    startLights();
-    if (garage && world) {
-      await enterTrackSequence();
+  raceStartInProgress = true;
+  try {
+    requestLandscapeOnMobile();
+    void sound.activate();
+    sound.playUiCue('start');
+    get('start').dataset.state = 'starting';
+    if (state === 'menu' && selectedDefinition.id !== definition.id) {
+      if (!await switchTrack(selectedDefinition)) return;
+      reset();
+      mode('drive');
       return;
     }
+    if (state === 'menu') {
+      reset();
+      startLights();
+      if (garage && world) {
+        await enterTrackSequence();
+        return;
+      }
+    }
+    mode('drive');
+  } finally {
+    raceStartInProgress = false;
   }
-  mode('drive');
 });
 get('pause').addEventListener('click', () => mode('pause'));
 function changeCamera() {
@@ -640,13 +724,28 @@ const drivingKeys = new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','
 function isBareTarget(target) {
   return target === window || target === document.body || target === document.documentElement || target === get('scene') || target === get('garage');
 }
+function isTextEntryTarget(target) {
+  return target instanceof Element && Boolean(target.closest('input, textarea, select, [contenteditable="true"]'));
+}
 window.addEventListener('keydown', e => {
+  if (controlsDialog.open) {
+    if (drivingKeys.has(e.code)) blockedDrivingKeys.add(e.code);
+    return;
+  }
   if (transitioning && ['Enter', 'Space', 'Escape'].includes(e.code)) {
     e.preventDefault();
     skipTransition();
     return;
   }
   if (e.altKey || e.metaKey || e.ctrlKey) return;
+  if (e.code === 'F1') {
+    e.preventDefault();
+    if (e.repeat || isTextEntryTarget(e.target) || transitioning || get('track-dialog').open || audioSettings.open
+        || document.querySelector('.picker-trigger[aria-expanded="true"]')) return;
+    if (state === 'drive') mode('pause');
+    if (state === 'menu' || state === 'pause') openControlsDialog({opener: controlsTrigger});
+    return;
+  }
   if (e.code === 'Enter' && !e.repeat && state === 'menu' && !conditionsBusy && isBareTarget(e.target)
       && !get('track-dialog').open && !audioSettings.open && !document.querySelector('.picker-trigger[aria-expanded="true"]')) {
     e.preventDefault();
@@ -662,7 +761,7 @@ window.addEventListener('keydown', e => {
   if (e.code !== 'Escape' && e.target instanceof Node && audioSettings.contains(e.target)) return;
   if (state === 'drive' && drivingKeys.has(e.code)) {
     e.preventDefault();
-    down.add(e.code);
+    if (!blockedDrivingKeys.has(e.code)) down.add(e.code);
   }
   if (e.repeat) return;
   if (e.code === 'Escape' && state !== 'menu') {
@@ -672,7 +771,10 @@ window.addEventListener('keydown', e => {
   if (state === 'drive' && e.code === 'KeyC') changeCamera();
   if (state === 'drive' && e.code === 'KeyR') reset();
 });
-window.addEventListener('keyup', e => down.delete(e.code));
+window.addEventListener('keyup', e => {
+  down.delete(e.code);
+  blockedDrivingKeys.delete(e.code);
+});
 function autoPause() { if (state === 'drive') mode('pause'); }
 window.addEventListener('blur', autoPause);
 document.addEventListener('visibilitychange', () => { if (document.hidden) autoPause(); });
@@ -859,8 +961,13 @@ async function startGame({inPlace = false} = {}) {
       requestAnimationFrame(frame);
     }
     if (firstLoad && autoStartAfterLoad) {
-      reset();
-      mode('drive');
+      if (controlsOnboardingComplete) {
+        reset();
+        mode('drive');
+      } else {
+        onboardingAutoStartPending = true;
+        openControlsDialog({onboarding: true, opener: get('start')});
+      }
     }
     preloadConditions();
     return true;

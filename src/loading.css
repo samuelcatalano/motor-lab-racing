@@ -62,8 +62,7 @@ main[data-loading="true"]:not([data-ready="true"]) .menu-slot > #loading-status 
 /* Transições garagem ↔ pista (Fase 4). O main.js põe e tira estes atributos em sequência.
    Sem corte seco e sem tela preta: a garagem faz crossfade com a pista, e o painel sai antes. */
 main[data-leaving] .overlay,
-main[data-leaving] .topbar,
-main[data-leaving] .controls-help {
+main[data-leaving] .topbar {
   opacity: 0;
   pointer-events: none;
   transition: opacity 280ms ease;
@@ -86,8 +85,7 @@ main[data-reveal="fade"] #garage { animation: garage-in 300ms ease both; }
 @media (prefers-reduced-motion: reduce) {
   main[data-track-fade] #garage { animation-duration: 280ms; }
   main[data-leaving] .overlay,
-  main[data-leaving] .topbar,
-  main[data-leaving] .controls-help { transition-duration: 280ms; }
+  main[data-leaving] .topbar { transition-duration: 280ms; }
 }
 
 /* Erro: os controles somem, então o status volta para o fluxo normal (sem sobrepor o recorde). */

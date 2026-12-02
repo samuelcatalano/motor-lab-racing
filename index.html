@@ -137,35 +137,18 @@
           <p id="conditions-effect" class="conditions-effect" aria-live="polite"></p>
         </div>
         <div class="menu-actions">
-          <button class="primary" id="start" type="button" disabled aria-keyshortcuts="Enter"><span class="primary-label">Entrar na pista</span><span class="primary-arrow" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h13M13 6l6 6-6 6"/></svg></span></button>
+          <button class="primary" id="start" type="button" disabled aria-keyshortcuts="Enter" aria-haspopup="dialog" aria-expanded="false" aria-controls="controls-dialog"><span class="primary-label">Entrar na pista</span><span class="primary-arrow" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h13M13 6l6 6-6 6"/></svg></span></button>
+          <button id="controls-trigger" class="controls-trigger" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="controls-dialog">
+            <svg class="controls-trigger-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="2.75" y="5" width="18.5" height="14" rx="2"/><path d="M6.5 9h2m3 0h2m3 0h1m-11 4h2m3 0h2m3 0h1m-11 3h10"/></svg>
+            <span>Controles de pilotagem</span>
+            <svg class="controls-trigger-arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 5l7 7-7 7"/></svg>
+          </button>
           <button id="restart" type="button" hidden>Nova sessão</button>
           <button id="return-garage" type="button" hidden>Voltar à garagem</button>
         </div>
         </div>
       </div>
     </section>
-        <section class="controls-help" aria-labelledby="controls-heading">
-          <h2 class="controls-heading" id="controls-heading">Controles</h2>
-          <dl class="keys">
-            <div>
-              <dt>
-                <span class="key-pair"><kbd>W</kbd><span class="key-or">ou</span><kbd aria-label="seta para cima"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 19V5M6 11l6-6 6 6"/></svg></kbd></span>
-                <span class="key-pair"><kbd>S</kbd><span class="key-or">ou</span><kbd aria-label="seta para baixo"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 5v14M6 13l6 6 6-6"/></svg></kbd></span>
-              </dt>
-              <dd>Acelerar / frear</dd>
-            </div>
-            <div>
-              <dt>
-                <span class="key-pair"><kbd>A</kbd><span class="key-or">ou</span><kbd aria-label="seta para esquerda"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></kbd></span>
-                <span class="key-pair"><kbd>D</kbd><span class="key-or">ou</span><kbd aria-label="seta para direita"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></kbd></span>
-              </dt>
-              <dd>Direção</dd>
-            </div>
-            <div><dt><kbd>C</kbd></dt><dd>Câmera</dd></div>
-            <div><dt><kbd>R</kbd></dt><dd>Reposicionar</dd></div>
-            <div><dt><kbd>Esc</kbd></dt><dd>Pausar</dd></div>
-          </dl>
-        </section>
 
     <div id="touch" role="group" aria-label="Controles de pilotagem" hidden>
       <div class="touch-cluster steering-controls" role="group" aria-label="Direção">
@@ -212,6 +195,43 @@
         <div id="track-list" class="track-list" role="listbox" aria-label="Traçados"></div>
         <p id="track-empty" class="track-empty" hidden></p>
       </div>
+    </div>
+  </dialog>
+  <dialog id="controls-dialog" class="controls-dialog" aria-labelledby="controls-dialog-title" aria-describedby="controls-dialog-copy">
+    <div class="controls-dialog-body">
+      <header class="controls-dialog-head">
+        <div>
+          <p id="controls-dialog-kicker" class="controls-dialog-kicker">GUIA DE PILOTAGEM</p>
+          <h2 id="controls-dialog-title">Controles de pilotagem</h2>
+        </div>
+        <button id="controls-dialog-close" class="controls-dialog-close" type="button" aria-label="Fechar controles de pilotagem">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </header>
+      <p id="controls-dialog-copy" class="controls-dialog-copy">Consulte os comandos quando quiser na garagem ou durante a pausa.</p>
+      <div class="controls-dialog-grid">
+        <section class="controls-card" aria-labelledby="controls-movement-title">
+          <h3 id="controls-movement-title">Movimento</h3>
+          <dl class="controls-keymap">
+            <div><dt><kbd>W</kbd><span>ou</span><kbd aria-label="seta para cima">↑</kbd></dt><dd>Acelerar</dd></div>
+            <div><dt><kbd>S</kbd><span>ou</span><kbd aria-label="seta para baixo">↓</kbd></dt><dd>Frear</dd></div>
+            <div><dt><kbd>A</kbd><span>ou</span><kbd aria-label="seta para esquerda">←</kbd></dt><dd>Virar à esquerda</dd></div>
+            <div><dt><kbd>D</kbd><span>ou</span><kbd aria-label="seta para direita">→</kbd></dt><dd>Virar à direita</dd></div>
+          </dl>
+        </section>
+        <section class="controls-card controls-card-aux" aria-labelledby="controls-actions-title">
+          <h3 id="controls-actions-title">No cockpit</h3>
+          <dl class="controls-keymap controls-aux-map">
+            <div><dt><kbd>C</kbd></dt><dd>Alternar câmera</dd></div>
+            <div><dt><kbd>R</kbd></dt><dd>Reposicionar o kart</dd></div>
+            <div><dt><kbd>Esc</kbd></dt><dd>Pausar a corrida</dd></div>
+          </dl>
+        </section>
+      </div>
+      <footer class="controls-dialog-foot">
+        <p id="controls-dialog-footnote">O jogo fica pausado enquanto este guia estiver aberto.</p>
+        <button id="controls-dialog-action" class="primary" type="button">FECHAR GUIA</button>
+      </footer>
     </div>
   </dialog>
   <script>
