@@ -880,11 +880,11 @@ export function createGaragePreview(renderer, canvas, kartBody, contact, initial
       rim.color.set(from.rim).lerp(clearTop.set(to.rim), amount).lerp(stormBase, wetness * .25);
       rim.intensity = light.outside * .74 + light.night * .47;
       key.color.copy(warmKey).lerp(nightKey, light.night);
-      // De noite as calhas do teto viram a luz ambiente: a key ganha peso, bounce e ambiente caem.
-      key.intensity = 153 + light.night * 47;
+      // À noite a luz principal e o ambiente diminuem; as calhas iluminam a oficina.
+      key.intensity = 153 - light.night * 35;
       bounce.intensity = .75 - .55 * light.night;
       scene.environmentIntensity = .81 - light.night * .56;
-      for (const lamp of ceilingLights) lamp.intensity = 40 * light.night;
+      for (const lamp of ceilingLights) lamp.intensity = 24 * light.night;
       // Sol de fim de tarde: zero de dia e de noite, pico no fim de tarde; a chuva o apaga quase todo.
       sun.intensity = SUN_PEAK * dusk * (1 - .78 * wetness);
       if (sun.intensity > .02) sun.shadow.needsUpdate = true; // A sombra do sol só custa no fim de tarde.

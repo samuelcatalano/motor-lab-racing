@@ -81,6 +81,18 @@ export async function loadWorkshopProps(manager) {
   ]);
   const tyres = await loadBarrierTyres(manager);
   const group = new THREE.Group();
+  // Os modelos importados chegam com brilhos de estúdio diferentes. Suaviza
+  // apenas os acabamentos mais polidos, preservando mapas e variações locais.
+  for (const asset of [chest.scene, hose.scene, jack.scene, generator.scene, cans.scene, bench.scene]) {
+    asset.traverse(object => {
+      if (!object.isMesh) return;
+      for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
+        if (material && typeof material.roughness === 'number') {
+          material.roughness = Math.max(material.roughness, .48);
+        }
+      }
+    });
+  }
   bench.scene.position.set(BENCH_AT.x, 0, BENCH_AT.z);
   group.add(bench.scene);
   hose.scene.position.set(HOSE_REEL_AT.x, HOSE_REEL_AT.y - .41, HOSE_REEL_AT.z);
@@ -102,9 +114,35 @@ export async function loadWorkshopProps(manager) {
   const standing = new THREE.Group();
   standing.rotation.x = Math.PI / 2;
   standing.add(toolBoardGlb.scene);
-  // Painel de ferramentas um pouco mais discreto: tira um pouco do brilho para dar foco ao kart.
+  // Aproxima o painel fotogramétrico da luz e dos materiais frios da oficina.
   toolBoardGlb.scene.traverse(object => {
-    if (object.isMesh && object.material?.color) object.material.color.multiplyScalar(.82);
+    if (!object.isMesh) return;
+    for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
+      if (!material) continue;
+      if (material.map?.image) {
+        const original = material.map;
+        const image = original.image;
+        const canvas = document.createElement('canvas');
+        canvas.width = image.width;
+        canvas.height = image.height;
+        const context = canvas.getContext('2d');
+        context.drawImage(image, 0, 0);
+        const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
+        for (let i = 0; i < pixels.data.length; i += 4) {
+          const gray = .2126 * pixels.data[i] + .7152 * pixels.data[i + 1] + .0722 * pixels.data[i + 2];
+          for (let channel = 0; channel < 3; channel++) pixels.data[i + channel] = gray * .65 + pixels.data[i + channel] * .35;
+        }
+        context.putImageData(pixels, 0, 0);
+        const map = original.clone();
+        map.source = new THREE.TextureSource(canvas);
+        map.needsUpdate = true;
+        material.map = map;
+        original.dispose();
+      }
+      material.color?.multiply(new THREE.Color(0xc5d2dd)).multiplyScalar(.78);
+      if (typeof material.roughness === 'number') material.roughness = Math.max(material.roughness, .7);
+      if (typeof material.metalness === 'number') material.metalness = Math.min(material.metalness, .35);
+    }
   });
   const toolBoard = new THREE.Group();
   toolBoard.position.set(TOOL_BOARD_AT.x, TOOL_BOARD_AT.y, TOOL_BOARD_AT.z);
@@ -130,15 +168,11 @@ export async function loadWorkshopProps(manager) {
     new THREE.MeshStandardMaterial({ color: 0x1b2330, roughness: .6 }));
   bracket.position.set(EXTINGUISHER_AT.x, EXTINGUISHER_AT.y + .30, EXTINGUISHER_AT.z - .13);
   group.add(bracket);
-  // Pneus usados tombados no chão, em escala de kart (diâmetro 0,327 m), nos cantos livres da garagem.
+  // Um pneu usado perto da bancada, fora da área de circulação do kart.
   const usedTyres = [
-    {at: [-1.2, .5], compound: 'medium', yaw: .0},
-    {at: [-5.0, -.2], compound: 'soft', yaw: .9},
-    {at: [-1.0, 1.2], compound: 'hard', yaw: 2.7},
-    {at: [-4.3, -.2], compound: 'soft', yaw: 5.1},
-    {at: [-3.7, -.5], compound: 'medium', yaw: 4.5},
-    {at: [-2.6, -.2], compound: 'hard', yaw: .9},
+    {at: [-5.2, -1.0], compound: 'hard', yaw: .4},
   ];
+  let tyreContact;
   for (const used of usedTyres) {
     const scale = .5;
     const mesh = tyres[used.compound].clone();
@@ -146,12 +180,16 @@ export async function loadWorkshopProps(manager) {
     const tyre = new THREE.Group();
     tyre.add(mesh);
     tyre.scale.setScalar(scale);
-    tyre.position.set(used.at[0], .327 * scale, used.at[1]);
+    tyre.position.set(used.at[0], 0, used.at[1]);
     tyre.rotation.y = used.yaw;
+    tyre.updateMatrixWorld(true);
+    const bounds = new THREE.Box3().setFromObject(tyre);
+    tyre.position.y = -bounds.min.y;
+    tyreContact = bounds.getCenter(new THREE.Vector3());
     group.add(tyre);
   }
-  // Panos sujos de graxa jogados no chão, entre os pneus usados.
-  for (const [x, z, yaw, seed] of [[-1.6, 2.1, .3, 11], [-2.7, .3, 2.4, 13], [-0.5, 1.8, .9, 14], [-2.8, 1.0, 2.2, 15], [-3.5, .1, .4, 16]]) {
+  // Um pano junto à zona de manutenção, em vez de vários no caminho do kart.
+  for (const [x, z, yaw, seed] of [[-4.9, -1.6, .3, 11]]) {
     const rag = greaseRag(seed);
     rag.position.set(x, 0, z);
     rag.rotation.y = yaw;
@@ -162,7 +200,7 @@ export async function loadWorkshopProps(manager) {
   // Em ângulo rasante o Fresnel reflete as tiras de luz do teto e a poça vira uma mancha branca: o reflexo é
   // reduzido e a superfície fica um pouco mais difusa.
   const oil = new THREE.MeshPhysicalMaterial({color: 0x050608, roughness: .14, metalness: 0, envMapIntensity: .2, iridescence: .6, iridescenceIOR: 1.35, iridescenceThicknessRange: [250, 700]});
-  for (const [x, z, radius, seed] of [[-4.2, -.9, .28, 21], [-3.0, -.5, .24, 22], [-4.7, .9, .26, 23]]) {
+  for (const [x, z, radius, seed] of [[-4.2, -.9, .18, 21]]) {
     const geometry = new THREE.CircleGeometry(radius, 24);
     const rng = seeded(seed);
     const position = geometry.attributes.position;
@@ -181,5 +219,21 @@ export async function loadWorkshopProps(manager) {
       object.receiveShadow = true;
     }
   });
+  // A sombra direcional não resolve o contato pequeno do pneu com o piso.
+  const shadowCanvas = document.createElement('canvas');
+  shadowCanvas.width = shadowCanvas.height = 64;
+  const shadowContext = shadowCanvas.getContext('2d');
+  const shadowGradient = shadowContext.createRadialGradient(32, 32, 2, 32, 32, 31);
+  shadowGradient.addColorStop(0, 'rgba(4, 5, 7, .90)');
+  shadowGradient.addColorStop(.45, 'rgba(4, 5, 7, .55)');
+  shadowGradient.addColorStop(1, 'rgba(10, 12, 14, 0)');
+  shadowContext.fillStyle = shadowGradient;
+  shadowContext.fillRect(0, 0, 64, 64);
+  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(.55, .32),
+    new THREE.MeshBasicMaterial({map: new THREE.CanvasTexture(shadowCanvas), transparent: true, depthWrite: false, toneMapped: false}));
+  shadow.rotation.set(-Math.PI / 2, 0, 0);
+  shadow.position.set(tyreContact.x, .012, tyreContact.z);
+  shadow.renderOrder = 1;
+  group.add(shadow);
   return group;
 }
