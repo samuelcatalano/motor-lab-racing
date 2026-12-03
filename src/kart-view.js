@@ -147,13 +147,9 @@ function buildWheel(group, side, front, materials) {
   return { pivot, wheel, front };
 }
 
-const localHosts = new Set(['localhost', '127.0.0.1', '[::1]']);
 const productionKart = 'assets/kart/m10-kart.glb';
+const productionGarageKart = 'assets/kart/m10-kart-garage.glb';
 const importedWheelNames = ['FrontLeftWheel', 'FrontRightWheel', 'RearLeftWheel', 'RearRightWheel'];
-
-function useLocalKart() {
-  return import.meta.env.DEV && localHosts.has(window.location.hostname);
-}
 
 async function loadRaceKart(loader, asset, onProgress) {
   const url = import.meta.env.BASE_URL + asset;
@@ -210,15 +206,7 @@ async function loadRaceKart(loader, asset, onProgress) {
 export async function loadGarageKartBody(manager) {
   try {
     const loader = new GLTFLoader(manager);
-    let scene;
-    if (useLocalKart()) {
-      try {
-        ({scene} = await loader.loadAsync(import.meta.env.BASE_URL + '__garage-kart.glb'));
-      } catch {
-        // A clean checkout can use the same kart as the published game.
-      }
-    }
-    scene ??= (await loader.loadAsync(import.meta.env.BASE_URL + productionKart)).scene;
+    const scene = (await loader.loadAsync(import.meta.env.BASE_URL + productionGarageKart)).scene;
     const authoredGrip = scene.userData.garageGripAuthored === true ||
       scene.getObjectByName('LippiRig')?.userData.garageGripAuthored === true;
     const steering = scene.getObjectByName('ImportedSteering') ?? scene.getObjectByName('KartSteering');
@@ -240,15 +228,8 @@ export async function loadGarageKartBody(manager) {
 export async function loadKartBody(manager, onProgress = () => {}) {
   const loader = new GLTFLoader(manager);
   let scene;
-  if (useLocalKart()) {
-    try {
-      scene = await loadRaceKart(loader, '__mixamo-kart.glb', onProgress);
-    } catch (error) {
-      console.warn('Kart local indisponível', error);
-    }
-  }
   try {
-    scene ??= await loadRaceKart(loader, productionKart, onProgress);
+    scene = await loadRaceKart(loader, productionKart, onProgress);
   } catch (error) {
     console.warn('Kart M10 indisponível', error);
   }
