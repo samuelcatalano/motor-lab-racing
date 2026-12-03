@@ -45,6 +45,8 @@ A simulação usa a mesma geometria de colisão e posição das rodas. Se o GLB 
 
 ## Kart enviado para teste local
 
+O servidor local usa os modelos privados em `.local-assets/kart-local/race.glb` e `.local-assets/kart-local/garage.glb` quando estão disponíveis. A M10 aprovada ocupa esses dois caminhos neste checkout. Cada caminho tem fallback para o GLB anterior. As cópias de backup ficam em `.local-assets/kart-local/backup/`. A pasta `kart-local` é ignorada pelo Git e serve a adaptação apenas por loopback. A build estática continua usando os GLBs versionados.
+
 O [Go Kart de GRIP420](https://sketchfab.com/3d-models/go-kart-db54b705c0e546229fb43c55d7e7ad3f) tem licença [CC BY-NC-ND 4.0](https://creativecommons.org/licenses/by-nc-nd/4.0/). Para preparar a cópia local com o piloto posicionado e as articulações de direção:
 
 ```sh

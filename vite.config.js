@@ -1,4 +1,4 @@
-import { createReadStream, fstatSync, readFileSync } from 'node:fs';
+import { createReadStream, existsSync, fstatSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 
@@ -7,21 +7,31 @@ const models = {
   '/__mixamo-kart.glb': 'mixamo-kart-race.glb',  // race model: wheel stood up to 60 deg; garage keeps mixamo-kart.glb
   '/__mixamo-kart-before-restoration.glb': 'mixamo-kart-before-restoration.glb',
 };
+const localKartModels = {
+  '/__mixamo-kart.glb': 'kart-local/race.glb',
+  '/assets/kart/garage-kart.glb': 'kart-local/garage.glb',
+};
 const loopbackHosts = new Set(['localhost', '127.0.0.1', '[::1]']);
 const loopbackAddresses = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 
 function serveLocalKart(server) {
   server.middlewares.use((req, res, next) => {
-    const filename = models[req.url?.split('?')[0]];
-    if (!filename) return next();
-    const model = fileURLToPath(new URL('./.local-assets/' + filename, import.meta.url));
+    const endpoint = req.url?.split('?')[0];
+    const original = models[endpoint];
+    const local = localKartModels[endpoint];
+    if (!original && !local) return next();
     const host = req.headers.host?.replace(/:\d+$/, '');
-    res.setHeader('Cache-Control', 'no-store');
     if (req.method !== 'GET' || !loopbackHosts.has(host) ||
         !loopbackAddresses.has(req.socket.remoteAddress)) {
+      if (!original) return next();
       res.writeHead(404).end();
       return;
     }
+    const localPath = local && fileURLToPath(new URL('./.local-assets/' + local, import.meta.url));
+    const useLocal = localPath && existsSync(localPath);
+    if (!useLocal && !original) return next();
+    const model = useLocal ? localPath : fileURLToPath(new URL('./.local-assets/' + original, import.meta.url));
+    res.setHeader('Cache-Control', 'no-store');
     const file = createReadStream(model);
     file.once('open', descriptor => {
       res.writeHead(200, {

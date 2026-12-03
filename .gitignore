@@ -3,3 +3,4 @@ node_modules/.vite/
 dist/
 .impeccable/
 tools/blender/out/
+/.local-assets/kart-local/
