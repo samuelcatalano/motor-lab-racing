@@ -781,7 +781,7 @@ export function createGaragePreview(renderer, canvas, kartBody, contact, initial
     return lamp;
   });
 
-  const group = buildKart(scene, kartBody && clone(kartBody), {preserveAuthoredElbows:true});
+  const group = buildKart(scene, kartBody && clone(kartBody));
   const pbr = createFxPbrController(initialGraphics);
   pbr.applyKart(group.group);
   let fx = initialGraphics?.enabled === true;

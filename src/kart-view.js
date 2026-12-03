@@ -148,7 +148,6 @@ function buildWheel(group, side, front, materials) {
 }
 
 const productionKart = 'assets/kart/m10-kart.glb';
-const productionGarageKart = 'assets/kart/m10-kart-garage.glb';
 const importedWheelNames = ['FrontLeftWheel', 'FrontRightWheel', 'RearLeftWheel', 'RearRightWheel'];
 
 async function loadRaceKart(loader, asset, onProgress) {
@@ -206,22 +205,22 @@ async function loadRaceKart(loader, asset, onProgress) {
 export async function loadGarageKartBody(manager) {
   try {
     const loader = new GLTFLoader(manager);
-    const scene = (await loader.loadAsync(import.meta.env.BASE_URL + productionGarageKart)).scene;
-    const authoredGrip = scene.userData.garageGripAuthored === true ||
-      scene.getObjectByName('LippiRig')?.userData.garageGripAuthored === true;
+    // Keep the driver's pose, steering wheel and pedals together as authored for the M10.
+    const scene = (await loader.loadAsync(import.meta.env.BASE_URL + productionKart)).scene;
+    const authoredGrip = scene.getObjectByName('LippiRig')?.userData.cockpitGripAuthored === true;
     const steering = scene.getObjectByName('ImportedSteering') ?? scene.getObjectByName('KartSteering');
     if (!authoredGrip || !steering?.userData.steeringAxis ||
         ['RigSpine', 'RigHead', ...importedWheelNames,
           ...['L', 'R'].flatMap(side => ['RigUpperArm', 'RigForearm', 'RigHand'].map(name => name + side))]
           .some(name => !scene.getObjectByName(name))) {
-      throw new Error('O kart da garagem não contém a pose Blender e as articulações esperadas');
+      throw new Error('O kart M10 da garagem não contém a pose e as articulações esperadas');
     }
     scene.traverse(node => {
       if (node.isMesh) node.castShadow = node.receiveShadow = true;
     });
     return scene;
   } catch (cause) {
-    throw new Error('Não foi possível carregar o kart Blender da garagem', {cause});
+    throw new Error('Não foi possível carregar o kart M10 da garagem', {cause});
   }
 }
 
