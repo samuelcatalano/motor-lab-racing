@@ -1,0 +1,637 @@
+{
+  "trajeto": "Vale do Cedro, pista seca, dia, câmera cockpit",
+  "ambiente": "Chrome 158, WebGPU, Apple M3 Max; meta de 60 FPS no Automático",
+  "metodo": "Mesma lógica de piloto pelos controles de gamepad, com física e cronômetro do jogo. FPS e percentis vêm dos intervalos entre quadros submetidos durante a volta cronometrada. Capturas incluídas nas duas voltas principais.",
+  "automatico": {
+    "com_captura_de_tela": true,
+    "backend": "webgpu",
+    "saida_px": [
+      3024,
+      1685
+    ],
+    "tempo_volta_s": 43.58,
+    "setores_acumulados_s": [
+      6.264,
+      17.035,
+      27.584,
+      37.663,
+      43.58
+    ],
+    "impactos": 0,
+    "velocidade_max_kmh": 73.6,
+    "distancia_lateral_max_m": 0.85,
+    "erros_js": [],
+    "escalas": [
+      {
+        "escala": 0.85,
+        "tempo_volta_s": 0.0,
+        "progresso": 0
+      },
+      {
+        "escala": 1,
+        "tempo_volta_s": 6.43,
+        "progresso": 0.1841
+      }
+    ],
+    "volta": {
+      "quadros": 4898,
+      "fps_submetidos": 112.4,
+      "p50_ms": 8.3,
+      "p95_ms": 16.6,
+      "p99_ms": 16.7,
+      "max_ms": 25,
+      "quadros_acima_25ms": 0
+    },
+    "curvas": {
+      "quadros": 2404,
+      "fps_submetidos": 108.98,
+      "p50_ms": 8.3,
+      "p95_ms": 16.7,
+      "p99_ms": 16.8,
+      "max_ms": 25,
+      "quadros_acima_25ms": 0
+    },
+    "por_curva": [
+      {
+        "indice": 1,
+        "inicio": 0.1331,
+        "fim": 0.1459,
+        "fechada": false,
+        "quadros": 59,
+        "fps_submetidos": 120.02,
+        "p50_ms": 8.3,
+        "p95_ms": 8.9,
+        "p99_ms": 9.2,
+        "max_ms": 9.2,
+        "quadros_acima_25ms": 0
+      },
+      {
+        "indice": 2,
+        "inicio": 0.1841,
+        "fim": 0.2635,
+        "fechada": false,
+        "quadros": 415,
+        "fps_submetidos": 109.68,
+        "p50_ms": 8.3,
+        "p95_ms": 16.6,
+        "p99_ms": 16.8,
+        "max_ms": 17.7,
+        "quadros_acima_25ms": 0
+      },
+      {
+        "indice": 3,
+        "inicio": 0.2819,
+        "fim": 0.3003,
+        "fechada": true,
+        "quadros": 93,
+        "fps_submetidos": 95.38,
+        "p50_ms": 8.4,
+        "p95_ms": 16.8,
+        "p99_ms": 17.3,
+        "max_ms": 17.3,
+        "quadros_acima_25ms": 0
+      },
+      {
+        "indice": 4,
+        "inicio": 0.3102,
+        "fim": 0.3739,
+        "fechada": true,
+        "quadros": 371,
+        "fps_submetidos": 100.05,
+        "p50_ms": 8.4,
+        "p95_ms": 16.7,
+        "p99_ms": 16.7,
+        "max_ms": 17.2,
+        "quadros_acima_25ms": 0
+      },
+      {
+        "indice": 5,
+        "inicio": 0.3909,
+        "fim": 0.4164,
+        "fechada": true,
+        "quadros": 153,
+        "fps_submetidos": 111.95,
+        "p50_ms": 8.3,
+        "p95_ms": 16.1,
+        "p99_ms": 16.7,
+        "max_ms": 16.7,
+        "quadros_acima_25ms": 0
+      },
+      {
+        "indice": 6,
+        "inicio": 0.4419,
+        "fim": 0.4632,
+        "fechada": false,
+        "quadros": 102,
+        "fps_submetidos": 111.27,
+        "p50_ms": 8.3,
+        "p95_ms": 16.1,
+        "p99_ms": 16.7,
+        "max_ms": 16.8,
+        "quadros_acima_25ms": 0
+      },
+      {
+        "indice": 7,
+        "inicio": 0.5085,
+        "fim": 0.5212,
+        "fechada": false,
+        "quadros": 57,
+        "fps_submetidos": 112.14,
+        "p50_ms": 8.3,
+        "p95_ms": 16.7,
+        "p99_ms": 16.7,
+        "max_ms": 16.7,
+        "quadros_acima_25ms": 0
+      },
+      {
+        "indice": 8,
+        "inicio": 0.5425,
+        "fim": 0.5737,
+        "fechada": true,
+        "quadros": 178,
+        "fps_submetidos": 101.23,
+        "p50_ms": 8.4,
+        "p95_ms": 16.7,
+        "p99_ms": 17.3,
+        "max_ms": 25,
+        "quadros_acima_25ms": 0
+      },
+      {
+        "indice": 9,
+        "inicio": 0.5836,
+        "fim": 0.6416,
+        "fechada": true,
+        "quadros": 399,
+        "fps_submetidos": 107.84,
+        "p50_ms": 8.3,
+        "p95_ms": 16.7,
+        "p99_ms": 16.9,
+        "max_ms": 17.3,
+        "quadros_acima_25ms": 0
+      },
+      {
+        "indice": 10,
+        "inicio": 0.6629,
+        "fim": 0.7266,
+        "fechada": true,
+        "quadros": 403,
+        "fps_submetidos": 119.69,
+        "p50_ms": 8.3,
+        "p95_ms": 9.2,
+        "p99_ms": 9.4,
+        "max_ms": 16.7,
+        "quadros_acima_25ms": 0
+      },
+      {
+        "indice": 11,
+        "inicio": 0.7649,
+        "fim": 0.779,
+        "fechada": false,
+        "quadros": 69,
+        "fps_submetidos": 120.06,
+        "p50_ms": 8.3,
+        "p95_ms": 8.7,
+        "p99_ms": 9.1,
+        "max_ms": 9.1,
+        "quadros_acima_25ms": 0
+      },
+      {
+        "indice": 12,
+        "inicio": 0.8159,
+        "fim": 0.8371,
+        "fechada": false,
+        "quadros": 105,
+        "fps_submetidos": 115.66,
+        "p50_ms": 8.3,
+        "p95_ms": 9.2,
+        "p99_ms": 16.8,
+        "max_ms": 16.8,
+        "quadros_acima_25ms": 0
+      }
+    ],
+    "pico_quadro": {
+      "ms": 25,
+      "progresso": 0.5666,
+      "tempo_volta_s": 24.88
+    },
+    "quadro_maximo_no_trecho_47_a_50_pct_ms": 16.8
+  },
+  "desligado": {
+    "com_captura_de_tela": true,
+    "backend": "webgpu",
+    "saida_px": [
+      3024,
+      1685
+    ],
+    "tempo_volta_s": 43.582,
+    "setores_acumulados_s": [
+      6.264,
+      17.034,
+      27.584,
+      37.664,
+      43.582
+    ],
+    "impactos": 0,
+    "velocidade_max_kmh": 73.6,
+    "distancia_lateral_max_m": 0.85,
+    "erros_js": [],
+    "escalas": [
+      {
+        "escala": 1,
+        "tempo_volta_s": 0.0,
+        "progresso": 0
+      }
+    ],
+    "volta": {
+      "quadros": 3864,
+      "fps_submetidos": 88.57,
+      "p50_ms": 8.4,
+      "p95_ms": 16.8,
+      "p99_ms": 17.5,
+      "max_ms": 108.3,
+      "quadros_acima_25ms": 4
+    },
+    "curvas": {
+      "quadros": 1922,
+      "fps_submetidos": 87.03,
+      "p50_ms": 8.4,
+      "p95_ms": 16.8,
+      "p99_ms": 17.5,
+      "max_ms": 33.4,
+      "quadros_acima_25ms": 2
+    },
+    "por_curva": [
+      {
+        "indice": 1,
+        "inicio": 0.1331,
+        "fim": 0.1459,
+        "fechada": false,
+        "quadros": 46,
+        "fps_submetidos": 92.0,
+        "p50_ms": 8.4,
+        "p95_ms": 16.8,
+        "p99_ms": 17.4,
+        "max_ms": 17.4,
+        "quadros_acima_25ms": 0
+      },
+      {
+        "indice": 2,
+        "inicio": 0.1841,
+        "fim": 0.2635,
+        "fechada": false,
+        "quadros": 335,
+        "fps_submetidos": 88.26,
+        "p50_ms": 8.4,
+        "p95_ms": 16.7,
+        "p99_ms": 17.4,
+        "max_ms": 18.9,
+        "quadros_acima_25ms": 0
+      },
+      {
+        "indice": 3,
+        "inicio": 0.2819,
+        "fim": 0.3003,
+        "fechada": true,
+        "quadros": 80,
+        "fps_submetidos": 81.35,
+        "p50_ms": 9,
+        "p95_ms": 17.2,
+        "p99_ms": 17.6,
+        "max_ms": 17.6,
+        "quadros_acima_25ms": 0
+      },
+      {
+        "indice": 4,
+        "inicio": 0.3102,
+        "fim": 0.3739,
+        "fechada": true,
+        "quadros": 305,
+        "fps_submetidos": 82.25,
+        "p50_ms": 9.2,
+        "p95_ms": 16.8,
+        "p99_ms": 17.3,
+        "max_ms": 17.6,
+        "quadros_acima_25ms": 0
+      },
+      {
+        "indice": 5,
+        "inicio": 0.3909,
+        "fim": 0.4164,
+        "fechada": true,
+        "quadros": 120,
+        "fps_submetidos": 87.8,
+        "p50_ms": 8.4,
+        "p95_ms": 16.7,
+        "p99_ms": 16.9,
+        "max_ms": 17.4,
+        "quadros_acima_25ms": 0
+      },
+      {
+        "indice": 6,
+        "inicio": 0.4419,
+        "fim": 0.4632,
+        "fechada": false,
+        "quadros": 83,
+        "fps_submetidos": 89.72,
+        "p50_ms": 8.4,
+        "p95_ms": 16.7,
+        "p99_ms": 17.4,
+        "max_ms": 17.4,
+        "quadros_acima_25ms": 0
+      },
+      {
+        "indice": 7,
+        "inicio": 0.5085,
+        "fim": 0.5212,
+        "fechada": false,
+        "quadros": 47,
+        "fps_submetidos": 90.98,
+        "p50_ms": 8.4,
+        "p95_ms": 16.7,
+        "p99_ms": 17.6,
+        "max_ms": 17.6,
+        "quadros_acima_25ms": 0
+      },
+      {
+        "indice": 8,
+        "inicio": 0.5425,
+        "fim": 0.5737,
+        "fechada": true,
+        "quadros": 145,
+        "fps_submetidos": 82.66,
+        "p50_ms": 8.9,
+        "p95_ms": 17.1,
+        "p99_ms": 25.3,
+        "max_ms": 33.4,
+        "quadros_acima_25ms": 2
+      },
+      {
+        "indice": 9,
+        "inicio": 0.5836,
+        "fim": 0.6416,
+        "fechada": true,
+        "quadros": 317,
+        "fps_submetidos": 85.85,
+        "p50_ms": 8.8,
+        "p95_ms": 16.9,
+        "p99_ms": 17.5,
+        "max_ms": 17.7,
+        "quadros_acima_25ms": 0
+      },
+      {
+        "indice": 10,
+        "inicio": 0.6629,
+        "fim": 0.7266,
+        "fechada": true,
+        "quadros": 312,
+        "fps_submetidos": 92.9,
+        "p50_ms": 8.4,
+        "p95_ms": 16.8,
+        "p99_ms": 17.6,
+        "max_ms": 17.7,
+        "quadros_acima_25ms": 0
+      },
+      {
+        "indice": 11,
+        "inicio": 0.7649,
+        "fim": 0.779,
+        "fechada": false,
+        "quadros": 54,
+        "fps_submetidos": 94.06,
+        "p50_ms": 8.4,
+        "p95_ms": 16.8,
+        "p99_ms": 17.6,
+        "max_ms": 17.6,
+        "quadros_acima_25ms": 0
+      },
+      {
+        "indice": 12,
+        "inicio": 0.8159,
+        "fim": 0.8371,
+        "fechada": false,
+        "quadros": 78,
+        "fps_submetidos": 85.87,
+        "p50_ms": 8.4,
+        "p95_ms": 16.8,
+        "p99_ms": 17.5,
+        "max_ms": 17.5,
+        "quadros_acima_25ms": 0
+      }
+    ],
+    "pico_quadro": {
+      "ms": 108.3,
+      "progresso": 0.4844,
+      "tempo_volta_s": 21.33
+    },
+    "quadro_maximo_no_trecho_47_a_50_pct_ms": 108.3
+  },
+  "desligado_controle": {
+    "com_captura_de_tela": false,
+    "backend": "webgpu",
+    "saida_px": [
+      3024,
+      1685
+    ],
+    "tempo_volta_s": 43.577,
+    "setores_acumulados_s": [
+      6.264,
+      17.033,
+      27.582,
+      37.659,
+      43.577
+    ],
+    "impactos": 0,
+    "velocidade_max_kmh": 73.6,
+    "distancia_lateral_max_m": 0.85,
+    "erros_js": [],
+    "escalas": [
+      {
+        "escala": 1,
+        "tempo_volta_s": 0.0,
+        "progresso": 0
+      }
+    ],
+    "volta": {
+      "quadros": 3827,
+      "fps_submetidos": 87.81,
+      "p50_ms": 8.4,
+      "p95_ms": 16.8,
+      "p99_ms": 17.6,
+      "max_ms": 25,
+      "quadros_acima_25ms": 0
+    },
+    "curvas": {
+      "quadros": 1906,
+      "fps_submetidos": 86.32,
+      "p50_ms": 8.5,
+      "p95_ms": 16.8,
+      "p99_ms": 17.6,
+      "max_ms": 25,
+      "quadros_acima_25ms": 0
+    },
+    "por_curva": [
+      {
+        "indice": 1,
+        "inicio": 0.1331,
+        "fim": 0.1459,
+        "fechada": false,
+        "quadros": 45,
+        "fps_submetidos": 91.35,
+        "p50_ms": 8.7,
+        "p95_ms": 16.8,
+        "p99_ms": 17.5,
+        "max_ms": 17.5,
+        "quadros_acima_25ms": 0
+      },
+      {
+        "indice": 2,
+        "inicio": 0.1841,
+        "fim": 0.2635,
+        "fechada": false,
+        "quadros": 337,
+        "fps_submetidos": 88.88,
+        "p50_ms": 8.4,
+        "p95_ms": 16.7,
+        "p99_ms": 17.6,
+        "max_ms": 25,
+        "quadros_acima_25ms": 0
+      },
+      {
+        "indice": 3,
+        "inicio": 0.2819,
+        "fim": 0.3003,
+        "fechada": true,
+        "quadros": 78,
+        "fps_submetidos": 79.4,
+        "p50_ms": 15.8,
+        "p95_ms": 17.2,
+        "p99_ms": 17.6,
+        "max_ms": 17.6,
+        "quadros_acima_25ms": 0
+      },
+      {
+        "indice": 4,
+        "inicio": 0.3102,
+        "fim": 0.3739,
+        "fechada": true,
+        "quadros": 306,
+        "fps_submetidos": 82.42,
+        "p50_ms": 9,
+        "p95_ms": 16.8,
+        "p99_ms": 17.6,
+        "max_ms": 17.7,
+        "quadros_acima_25ms": 0
+      },
+      {
+        "indice": 5,
+        "inicio": 0.3909,
+        "fim": 0.4164,
+        "fechada": true,
+        "quadros": 121,
+        "fps_submetidos": 88.51,
+        "p50_ms": 8.4,
+        "p95_ms": 16.8,
+        "p99_ms": 17.6,
+        "max_ms": 17.7,
+        "quadros_acima_25ms": 0
+      },
+      {
+        "indice": 6,
+        "inicio": 0.4419,
+        "fim": 0.4632,
+        "fechada": false,
+        "quadros": 82,
+        "fps_submetidos": 89.39,
+        "p50_ms": 8.4,
+        "p95_ms": 16.7,
+        "p99_ms": 17.6,
+        "max_ms": 17.6,
+        "quadros_acima_25ms": 0
+      },
+      {
+        "indice": 7,
+        "inicio": 0.5085,
+        "fim": 0.5212,
+        "fechada": false,
+        "quadros": 46,
+        "fps_submetidos": 89.03,
+        "p50_ms": 8.4,
+        "p95_ms": 16.8,
+        "p99_ms": 17.7,
+        "max_ms": 17.7,
+        "quadros_acima_25ms": 0
+      },
+      {
+        "indice": 8,
+        "inicio": 0.5425,
+        "fim": 0.5737,
+        "fechada": true,
+        "quadros": 147,
+        "fps_submetidos": 83.62,
+        "p50_ms": 8.6,
+        "p95_ms": 16.9,
+        "p99_ms": 17.5,
+        "max_ms": 17.6,
+        "quadros_acima_25ms": 0
+      },
+      {
+        "indice": 9,
+        "inicio": 0.5836,
+        "fim": 0.6416,
+        "fechada": true,
+        "quadros": 312,
+        "fps_submetidos": 84.51,
+        "p50_ms": 8.7,
+        "p95_ms": 16.8,
+        "p99_ms": 17.4,
+        "max_ms": 17.7,
+        "quadros_acima_25ms": 0
+      },
+      {
+        "indice": 10,
+        "inicio": 0.6629,
+        "fim": 0.7266,
+        "fechada": true,
+        "quadros": 305,
+        "fps_submetidos": 90.82,
+        "p50_ms": 8.4,
+        "p95_ms": 16.9,
+        "p99_ms": 17.5,
+        "max_ms": 17.6,
+        "quadros_acima_25ms": 0
+      },
+      {
+        "indice": 11,
+        "inicio": 0.7649,
+        "fim": 0.779,
+        "fechada": false,
+        "quadros": 52,
+        "fps_submetidos": 90.45,
+        "p50_ms": 8.4,
+        "p95_ms": 16.7,
+        "p99_ms": 17.5,
+        "max_ms": 17.5,
+        "quadros_acima_25ms": 0
+      },
+      {
+        "indice": 12,
+        "inicio": 0.8159,
+        "fim": 0.8371,
+        "fechada": false,
+        "quadros": 75,
+        "fps_submetidos": 81.78,
+        "p50_ms": 9.1,
+        "p95_ms": 17.1,
+        "p99_ms": 17.6,
+        "max_ms": 17.6,
+        "quadros_acima_25ms": 0
+      }
+    ],
+    "pico_quadro": {
+      "ms": 25,
+      "progresso": 0.1983,
+      "tempo_volta_s": 7.08
+    },
+    "quadro_maximo_no_trecho_47_a_50_pct_ms": 17.6
+  }
+}

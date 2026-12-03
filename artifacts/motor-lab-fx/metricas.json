@@ -1,0 +1,221 @@
+{
+  "off/native": {
+    "continuous": [
+      {
+        "path": "baseline-hdr",
+        "internal": [
+          3024,
+          1685
+        ],
+        "presentation": [
+          1728,
+          963
+        ],
+        "canvas": [
+          3024,
+          1685
+        ],
+        "drawCalls": 401,
+        "triangles": 35360003,
+        "frames": 372,
+        "fps": 92.99767505812353,
+        "p50": 8.400000000001455,
+        "p95": 16.799999999999272,
+        "p99": 17.799999999999272,
+        "cpuFrameP50": 3,
+        "gpuMs": null,
+        "backend": "webgpu",
+        "fallback": false,
+        "hdr": true,
+        "profile": "off",
+        "resolution": "native",
+        "target": 60,
+        "scale": 1,
+        "tier": "ultra"
+      },
+      {
+        "path": "baseline-hdr",
+        "internal": [
+          3024,
+          1685
+        ],
+        "presentation": [
+          1728,
+          963
+        ],
+        "canvas": [
+          3024,
+          1685
+        ],
+        "drawCalls": 401,
+        "triangles": 35360003,
+        "frames": 368,
+        "fps": 91.80720486977344,
+        "p50": 8.700000000000728,
+        "p95": 17,
+        "p99": 17.80000000000291,
+        "cpuFrameP50": 3,
+        "gpuMs": null,
+        "backend": "webgpu",
+        "fallback": false,
+        "hdr": true,
+        "profile": "off",
+        "resolution": "native",
+        "target": 60,
+        "scale": 1,
+        "tier": "ultra"
+      }
+    ],
+    "gpu": [
+      59.17900799999999,
+      57.606143999999986,
+      47.64467199999999
+    ]
+  },
+  "high/native": {
+    "continuous": [
+      {
+        "path": "spatial-aa",
+        "internal": [
+          3024,
+          1685
+        ],
+        "presentation": [
+          1728,
+          963
+        ],
+        "canvas": [
+          3024,
+          1685
+        ],
+        "drawCalls": 419,
+        "triangles": 12963191,
+        "frames": 480,
+        "fps": 120.05702708786679,
+        "p50": 8.299999999999272,
+        "p95": 9.599999999998545,
+        "p99": 10.099999999998545,
+        "cpuFrameP50": 2.700000047683716,
+        "gpuMs": null,
+        "backend": "webgpu",
+        "fallback": false,
+        "hdr": true,
+        "profile": "high",
+        "resolution": "native",
+        "target": 60,
+        "scale": 1,
+        "tier": "high"
+      },
+      {
+        "path": "spatial-aa",
+        "internal": [
+          3024,
+          1685
+        ],
+        "presentation": [
+          1728,
+          963
+        ],
+        "canvas": [
+          3024,
+          1685
+        ],
+        "drawCalls": 419,
+        "triangles": 12963191,
+        "frames": 480,
+        "fps": 120.01200120012005,
+        "p50": 8.299999999999272,
+        "p95": 9.600000000002183,
+        "p99": 10.299999999999272,
+        "cpuFrameP50": 2.799999952316284,
+        "gpuMs": null,
+        "backend": "webgpu",
+        "fallback": false,
+        "hdr": true,
+        "profile": "high",
+        "resolution": "native",
+        "target": 60,
+        "scale": 1,
+        "tier": "high"
+      }
+    ],
+    "gpu": [
+      14.483456,
+      12.976128,
+      12.845056
+    ]
+  },
+  "high/ultra-quality": {
+    "continuous": [
+      {
+        "path": "spatial-aa",
+        "internal": [
+          2570,
+          1432
+        ],
+        "presentation": [
+          1728,
+          963
+        ],
+        "canvas": [
+          3024,
+          1685
+        ],
+        "drawCalls": 419,
+        "triangles": 12963191,
+        "frames": 480,
+        "fps": 120.0450168813305,
+        "p50": 8.30000000000291,
+        "p95": 9.700000000004366,
+        "p99": 10.10000000000582,
+        "cpuFrameP50": 2.700000047683716,
+        "gpuMs": null,
+        "backend": "webgpu",
+        "fallback": false,
+        "hdr": true,
+        "profile": "high",
+        "resolution": "ultra-quality",
+        "target": 60,
+        "scale": 0.85,
+        "tier": "high"
+      },
+      {
+        "path": "spatial-aa",
+        "internal": [
+          2570,
+          1432
+        ],
+        "presentation": [
+          1728,
+          963
+        ],
+        "canvas": [
+          3024,
+          1685
+        ],
+        "drawCalls": 419,
+        "triangles": 12963191,
+        "frames": 481,
+        "fps": 120.00099792929684,
+        "p50": 8.30000000000291,
+        "p95": 9.69999999999709,
+        "p99": 10.099999999998545,
+        "cpuFrameP50": 2.700000047683716,
+        "gpuMs": null,
+        "backend": "webgpu",
+        "fallback": false,
+        "hdr": true,
+        "profile": "high",
+        "resolution": "ultra-quality",
+        "target": 60,
+        "scale": 0.85,
+        "tier": "high"
+      }
+    ],
+    "gpu": [
+      11.14112,
+      11.403264,
+      10.616832
+    ]
+  }
+}

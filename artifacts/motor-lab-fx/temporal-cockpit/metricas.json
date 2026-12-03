@@ -1,0 +1,493 @@
+{
+  "ambiente": "Chrome 158 desktop · WebGPU · Apple M3 Max",
+  "cena": "Vale do Cedro · cockpit · noite e chuva · resolução nativa",
+  "metodo": "Voltas com o mesmo piloto pela entrada de gamepad. FPS de quadros submetidos. Métricas principais excluem captura e sua margem de 0,2 s antes e 0,3 s depois. GPU é mediana de cinco consultas assíncronas na largada, sem dirigir.",
+  "prototipo": "TRAA do Three.js r187 com jitter e histórico de cor/profundidade, rejeição de histórico diante de pixels transparentes no quadro atual ou no histórico, e invalidação em snaps. MSAA desativado na variante temporal.",
+  "vetores": {
+    "metodo": "Buffer GPU de deslocamento NDC convertido para pixels. Controle parado e esterço oscilante com kart parado. Regiões de amostra fixas na tela.",
+    "parado": {
+      "rig": [
+        {
+          "name": "LEANDRO",
+          "bones": 67,
+          "previous": true,
+          "changed": false
+        },
+        {
+          "name": "LEANDRO_border",
+          "bones": 67,
+          "previous": true,
+          "changed": false
+        },
+        {
+          "name": "LIPPI",
+          "bones": 67,
+          "previous": true,
+          "changed": false
+        },
+        {
+          "name": "LIPPI_border",
+          "bones": 67,
+          "previous": true,
+          "changed": false
+        },
+        {
+          "name": "Mesh",
+          "bones": 67,
+          "previous": true,
+          "changed": false
+        },
+        {
+          "name": "Mesh_1",
+          "bones": 67,
+          "previous": true,
+          "changed": false
+        },
+        {
+          "name": "Mesh_2",
+          "bones": 67,
+          "previous": true,
+          "changed": false
+        },
+        {
+          "name": "Mesh_3",
+          "bones": 67,
+          "previous": true,
+          "changed": false
+        },
+        {
+          "name": "Mesh_4",
+          "bones": 67,
+          "previous": true,
+          "changed": false
+        },
+        {
+          "name": "Mesh_5",
+          "bones": 67,
+          "previous": true,
+          "changed": false
+        },
+        {
+          "name": "Mesh_6",
+          "bones": 67,
+          "previous": true,
+          "changed": false
+        },
+        {
+          "name": "Mesh_cockpit_collar",
+          "bones": 67,
+          "previous": true,
+          "changed": false
+        },
+        {
+          "name": "Motor_Lab_Racing_|_Helmet",
+          "bones": 67,
+          "previous": true,
+          "changed": false
+        },
+        {
+          "name": "Motor_Lab_Racing_|_Suit",
+          "bones": 67,
+          "previous": true,
+          "changed": false
+        },
+        {
+          "name": "Motor_Lab_Racing_|_Suit_front",
+          "bones": 67,
+          "previous": true,
+          "changed": false
+        }
+      ],
+      "pixels": [
+        {
+          "name": "roda esquerda",
+          "meanPx": 0.14513291697703418,
+          "maxPx": 0.14863084213029668,
+          "moving": 0,
+          "reactive": 0,
+          "n": 3808
+        },
+        {
+          "name": "mão esquerda",
+          "meanPx": 0.20803634509278265,
+          "maxPx": 0.2900622756020381,
+          "moving": 0,
+          "reactive": 770,
+          "n": 3808
+        },
+        {
+          "name": "mão direita",
+          "meanPx": 0.11835932884531979,
+          "maxPx": 0.1304718702927582,
+          "moving": 0,
+          "reactive": 0,
+          "n": 3808
+        },
+        {
+          "name": "pista",
+          "meanPx": 0.08923966782486434,
+          "maxPx": 0.09473575863672713,
+          "moving": 0,
+          "reactive": 0,
+          "n": 3808
+        }
+      ]
+    },
+    "esterco": {
+      "rig": [
+        {
+          "name": "LEANDRO",
+          "bones": 67,
+          "previous": true,
+          "changed": true
+        },
+        {
+          "name": "LEANDRO_border",
+          "bones": 67,
+          "previous": true,
+          "changed": true
+        },
+        {
+          "name": "LIPPI",
+          "bones": 67,
+          "previous": true,
+          "changed": true
+        },
+        {
+          "name": "LIPPI_border",
+          "bones": 67,
+          "previous": true,
+          "changed": true
+        },
+        {
+          "name": "Mesh",
+          "bones": 67,
+          "previous": true,
+          "changed": true
+        },
+        {
+          "name": "Mesh_1",
+          "bones": 67,
+          "previous": true,
+          "changed": true
+        },
+        {
+          "name": "Mesh_2",
+          "bones": 67,
+          "previous": true,
+          "changed": true
+        },
+        {
+          "name": "Mesh_3",
+          "bones": 67,
+          "previous": true,
+          "changed": true
+        },
+        {
+          "name": "Mesh_4",
+          "bones": 67,
+          "previous": true,
+          "changed": true
+        },
+        {
+          "name": "Mesh_5",
+          "bones": 67,
+          "previous": true,
+          "changed": true
+        },
+        {
+          "name": "Mesh_6",
+          "bones": 67,
+          "previous": true,
+          "changed": true
+        },
+        {
+          "name": "Mesh_cockpit_collar",
+          "bones": 67,
+          "previous": true,
+          "changed": true
+        },
+        {
+          "name": "Motor_Lab_Racing_|_Helmet",
+          "bones": 67,
+          "previous": true,
+          "changed": true
+        },
+        {
+          "name": "Motor_Lab_Racing_|_Suit",
+          "bones": 67,
+          "previous": true,
+          "changed": true
+        },
+        {
+          "name": "Motor_Lab_Racing_|_Suit_front",
+          "bones": 67,
+          "previous": true,
+          "changed": true
+        }
+      ],
+      "pixels": [
+        {
+          "name": "roda esquerda",
+          "meanPx": 2.689884940224144,
+          "maxPx": 3.7502039461537153,
+          "moving": 3808,
+          "reactive": 0,
+          "n": 3808
+        },
+        {
+          "name": "mão esquerda",
+          "meanPx": 8.752648769734753,
+          "maxPx": 10.29732255325336,
+          "moving": 3808,
+          "reactive": 0,
+          "n": 3808
+        },
+        {
+          "name": "mão direita",
+          "meanPx": 0.1788445146626316,
+          "maxPx": 0.2978599262070415,
+          "moving": 0,
+          "reactive": 1516,
+          "n": 3808
+        },
+        {
+          "name": "pista",
+          "meanPx": 0.08838901756353144,
+          "maxPx": 0.09387031949996286,
+          "moving": 0,
+          "reactive": 0,
+          "n": 3808
+        }
+      ]
+    },
+    "erros": []
+  },
+  "espacial": {
+    "backend": "webgpu",
+    "pipeline": "spatial-aa",
+    "interno": [
+      3024,
+      1685
+    ],
+    "saida": [
+      3024,
+      1685
+    ],
+    "msaa": 4,
+    "tempo_volta_s": 45.338,
+    "setores_s": [
+      6.484324549553656,
+      17.619490848660604,
+      28.655449484044844,
+      39.18638047293915,
+      45.33770214825328
+    ],
+    "impactos": 0,
+    "fps_volta": {
+      "quadros": 4854,
+      "fps": 112.91,
+      "p50_ms": 8.3,
+      "p95_ms": 16.5,
+      "p99_ms": 16.7,
+      "max_ms": 17.6,
+      "acima25_ms": 0
+    },
+    "fps_curvas": {
+      "quadros": 2339,
+      "fps": 109.94,
+      "p50_ms": 8.3,
+      "p95_ms": 16.7,
+      "p99_ms": 16.8,
+      "max_ms": 17.6,
+      "acima25_ms": 0
+    },
+    "volta_incluindo_capturas": {
+      "quadros": 5128,
+      "fps": 113.1,
+      "p50_ms": 8.3,
+      "p95_ms": 16.4,
+      "p99_ms": 16.7,
+      "max_ms": 17.6,
+      "acima25_ms": 0
+    },
+    "curvas_incluindo_capturas": {
+      "quadros": 2547,
+      "fps": 110.38,
+      "p50_ms": 8.3,
+      "p95_ms": 16.6,
+      "p99_ms": 16.8,
+      "max_ms": 17.6,
+      "acima25_ms": 0
+    },
+    "gpu_amostras_ms": [
+      13.43488,
+      13.43488,
+      13.565952,
+      13.107199999999999,
+      14.09024
+    ],
+    "gpu_mediana_largada_ms": 13.43,
+    "capturas": [
+      {
+        "label": "reta",
+        "before": {
+          "t": 2.8109470633550018,
+          "p": 0.07790368271954674
+        },
+        "after": {
+          "t": 2.869280396688338,
+          "p": 0.07932011331444759
+        }
+      },
+      {
+        "label": "curva-entrada",
+        "before": {
+          "t": 7.669280396688209,
+          "p": 0.20538243626062322
+        },
+        "after": {
+          "t": 7.744280396688205,
+          "p": 0.20679886685552407
+        }
+      },
+      {
+        "label": "curva-esterco",
+        "before": {
+          "t": 8.51928039668816,
+          "p": 0.2237960339943343
+        },
+        "after": {
+          "t": 8.652613730021486,
+          "p": 0.22662889518413598
+        }
+      },
+      {
+        "label": "curva-na-chuva",
+        "before": {
+          "t": 33.252613730020094,
+          "p": 0.6855524079320113
+        },
+        "after": {
+          "t": 33.31928039668676,
+          "p": 0.6869688385269122
+        }
+      }
+    ],
+    "erros_js": []
+  },
+  "temporal": {
+    "backend": "webgpu",
+    "pipeline": "temporal",
+    "interno": [
+      3024,
+      1685
+    ],
+    "saida": [
+      3024,
+      1685
+    ],
+    "msaa": 0,
+    "tempo_volta_s": 45.335,
+    "setores_s": [
+      6.484129580610116,
+      17.619326967026335,
+      28.653466856629272,
+      39.18404013721432,
+      45.3353044716281
+    ],
+    "impactos": 0,
+    "fps_volta": {
+      "quadros": 4803,
+      "fps": 111.87,
+      "p50_ms": 8.3,
+      "p95_ms": 16.6,
+      "p99_ms": 16.7,
+      "max_ms": 17.7,
+      "acima25_ms": 0
+    },
+    "fps_curvas": {
+      "quadros": 2326,
+      "fps": 109.44,
+      "p50_ms": 8.3,
+      "p95_ms": 16.6,
+      "p99_ms": 16.7,
+      "max_ms": 17.6,
+      "acima25_ms": 0
+    },
+    "volta_incluindo_capturas": {
+      "quadros": 5080,
+      "fps": 112.07,
+      "p50_ms": 8.3,
+      "p95_ms": 16.6,
+      "p99_ms": 16.7,
+      "max_ms": 17.7,
+      "acima25_ms": 0
+    },
+    "curvas_incluindo_capturas": {
+      "quadros": 2535,
+      "fps": 109.84,
+      "p50_ms": 8.3,
+      "p95_ms": 16.6,
+      "p99_ms": 16.7,
+      "max_ms": 17.6,
+      "acima25_ms": 0
+    },
+    "gpu_amostras_ms": [
+      21.757952,
+      11.403264,
+      18.415616,
+      18.087936,
+      18.67776
+    ],
+    "gpu_mediana_largada_ms": 18.42,
+    "capturas": [
+      {
+        "label": "reta",
+        "before": {
+          "t": 2.8026137300216796,
+          "p": 0.07790368271954674
+        },
+        "after": {
+          "t": 2.8776137300216833,
+          "p": 0.07932011331444759
+        }
+      },
+      {
+        "label": "curva-entrada",
+        "before": {
+          "t": 7.70261373002147,
+          "p": 0.20679886685552407
+        },
+        "after": {
+          "t": 7.802613730021465,
+          "p": 0.20821529745042494
+        }
+      },
+      {
+        "label": "curva-esterco",
+        "before": {
+          "t": 8.569280396688088,
+          "p": 0.2237960339943343
+        },
+        "after": {
+          "t": 8.69428039668808,
+          "p": 0.22662889518413598
+        }
+      },
+      {
+        "label": "curva-na-chuva",
+        "before": {
+          "t": 33.227613730020025,
+          "p": 0.6855524079320113
+        },
+        "after": {
+          "t": 33.30261373002002,
+          "p": 0.6855524079320113
+        }
+      }
+    ],
+    "erros_js": []
+  },
+  "decisao": "Protótipo retirado. Sem ganho visual consistente e maior custo de GPU na largada."
+}
