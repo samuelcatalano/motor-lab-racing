@@ -119,7 +119,8 @@ export function addWoodland(scene, track, maps) {
       : tier === 0 ? Math.floor(rng() * 3) : 1 + Math.floor(rng() * 3);
     const palette = distant ? distantColors : colors;
     const tint = palette[Math.floor(rng() * palette.length)].clone().multiplyScalar(.91 + rng() * .18);
-    stands[variety].push({x,z,size,width:.66 + rng() * .76,yaw:rng() * Math.PI * 2, tint});
+    stands[variety].push({x,z,size,height:size * (.82 + rng() * .42),width:.58 + rng() * 1.02,
+      yaw:rng() * Math.PI * 2, tint});
   }
   for (let i = 0; i < 123; i++) {
     const u = (i + rng() * .9) / 123;
@@ -149,13 +150,13 @@ export function addWoodland(scene, track, maps) {
   const obj = new T.Object3D();
   stands.forEach((trees, i) => {
     if (!trees.length) return;
-    const {foliage, branches} = treeGeometry(track.seed + i * 93, [2600,2600,1650,650,320][i], [1.28,.95,1.35,1.20,1.30][i]);
+    const {foliage, branches} = treeGeometry(track.seed + i * 93, [2600,2600,1650,650,320][i], [1.42,.74,1.62,1.04,1.34][i]);
     const canopy = new T.InstancedMesh(foliage, leafMaterial, trees.length);
     const trunks = new T.InstancedMesh(branches, barkMaterial, trees.length);
-    trees.forEach(({x,z,size,width,yaw,tint}, index) => {
+    trees.forEach(({x,z,height,width,yaw,tint}, index) => {
       obj.position.set(x, -.035, z);
       obj.rotation.y = yaw;
-      obj.scale.set(size * width, size, size * width);
+      obj.scale.set(height * width, height, height * width);
       obj.updateMatrix();
       canopy.setMatrixAt(index,obj.matrix);
       trunks.setMatrixAt(index,obj.matrix);

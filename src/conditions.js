@@ -1,5 +1,5 @@
 export const times = {
-  day: { hour:'13:00', sun:[-.61, .58, .53], color:0xffebd1, power:2.8, sky:0xd9eaff, fill:.72, ambient:.55, phase:0, lamps:0 },
+  day: { hour:'13:00', sun:[.55, .63, .55], color:0xffebd1, power:2.8, sky:0xd9eaff, fill:.72, ambient:.55, phase:0, lamps:0 },
   dusk: { hour:'17:30', sun:[.92, .235, .26], color:0xffd073, power:2.65, sky:0xafc7ee, fill:.64, ambient:.35, phase:1, lamps:.14 },
   night: { hour:'21:30', sun:[-.66, -.30, .72], color:0xc4dbff, power:0, sky:0x91b3eb, fill:.49, ambient:.09, phase:2, lamps:1 },
 };

@@ -1,6 +1,6 @@
 import * as T from 'three/webgpu';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
-import { abs, dot, float, mix, positionWorld, reflector, sin, smoothstep, step, texture, uniform, uv, vec2, vec3 } from 'three/tsl';
+import { abs, dot, float, length, mix, positionWorld, reflector, sin, smoothstep, step, texture, uniform, uv, vec2, vec3 } from 'three/tsl';
 import { buildKart } from './kart-view.js';
 import { random, surfaceMaps } from './surfaces.js';
 import { times } from './conditions.js';
@@ -558,7 +558,14 @@ function buildApron(scene) {
   const low = uniform(new T.Color(0xd7dbd4));
   const condition = uniform(0), precipitation = uniform(0);
   const sky = new T.MeshBasicNodeMaterial({fog:false});
-  sky.colorNode = mix(low, high, smoothstep(.42, .91, uv().y));
+  const sunDistance = length(uv().sub(vec2(.535, .64)).mul(vec2(3.6, 1)));
+  const sunDisk = float(1).sub(smoothstep(.012, .018, sunDistance));
+  const sunHalo = float(1).sub(smoothstep(.035, .15, sunDistance)).mul(.19);
+  const sunTint = mix(vec3(1, .82, .43), vec3(1, .51, .25), smoothstep(0, 1, condition));
+  const sunVisibility = float(1).sub(smoothstep(.15, .78, precipitation))
+    .mul(float(1).sub(smoothstep(1, 1.35, condition)));
+  const withSun = color => color.add(sunTint.mul(sunDisk.mul(1.45).add(sunHalo)).mul(sunVisibility));
+  sky.colorNode = withSun(mix(low, high, smoothstep(.42, .91, uv().y)));
   const backdrop = new T.Mesh(new T.PlaneGeometry(144, 40), sky);
   backdrop.position.set(-3.5, 12, -46);
   scene.add(backdrop);
@@ -667,7 +674,7 @@ function buildApron(scene) {
       const cloudy = vec3(.44, .52, .60).mul(brightness).add(vec3(.035, .047, .062));
       const daylight = mix(photo.mul(.61), cloudy, precipitation.mul(.87));
       const sunset = mix(daylight, daylight.mul(vec3(.71, .51, .42)).add(vec3(.056, .026, .016)), dusk);
-      sky.colorNode = mix(sunset, photo.mul(vec3(.03, .045, .085)).add(vec3(.004, .008, .020)), night);
+      sky.colorNode = withSun(mix(sunset, photo.mul(vec3(.03, .045, .085)).add(vec3(.004, .008, .020)), night));
       sky.needsUpdate = true;
     },
     update(delta, wetness, light, animate) {

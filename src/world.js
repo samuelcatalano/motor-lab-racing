@@ -16,6 +16,7 @@ import { addStartGantry } from './start-gantry.js';
 import { loadBarrierTyres } from './barrier-tyres.js';
 import { addTrackLighting, fadeSeconds } from './track-lighting.js';
 import { addRain, addWaterBeading, approach } from './weather-effects.js';
+import { addCollisionEffects } from './collision-effects.js';
 import { times } from './conditions.js';
 import { createGaragePreview } from './garage-view.js';
 import { loadWorkshopProps } from './workshop-props.js';
@@ -331,7 +332,7 @@ export function roadMaterial(track, anisotropy, road, roadDetail, wetness, rainC
   const polished = travelled.mul(float(.43).add(broad.mul(.50)));
   const shoulder = smoothstep(.77, 1, lane);
   const spots = roadNoise(uvRoad.mul(2.9));
-  let colorFactor = float(.86).add(broad.mul(.32)).sub(polished.mul(.19));
+  let colorFactor = float(.86).add(broad.mul(.32)).sub(polished.mul(.24));
   colorFactor = colorFactor.mul(float(1).sub(smoothstep(.75, .93, spots).mul(.13)));
   colorFactor = mix(colorFactor, colorFactor.mul(vec3(1.14, 1.07, .91)), shoulder.mul(.53));
 
@@ -359,7 +360,7 @@ export function roadMaterial(track, anisotropy, road, roadDetail, wetness, rainC
   // Manchas de pneu e óleo, mais fortes no trecho mais usado da pista.
   const stain = smoothstep(.58, .82, roadNoise(roadPosition.mul(.11)).mul(.7)
     .add(roadNoise(roadPosition.mul(.53)).mul(.3)));
-  colorFactor = colorFactor.mul(float(1).sub(stain.mul(float(.07).add(travelled.mul(.12)))));
+  colorFactor = colorFactor.mul(float(1).sub(stain.mul(float(.09).add(travelled.mul(.16)))));
   const terrain = vec2(
     roadPosition.x.mul(.82).add(roadPosition.y.mul(.57)),
     roadPosition.x.mul(-.57).add(roadPosition.y.mul(.82)),
@@ -408,7 +409,7 @@ export function roadMaterial(track, anisotropy, road, roadDetail, wetness, rainC
 
   asphalt.colorNode = materialColor.mul(colorFactor);
   asphalt.roughnessNode = mix(
-    clamp(materialRoughness.mul(.77).add(.13).add(spots.mul(.09)).sub(polished.mul(.13)), .55, .99),
+    clamp(materialRoughness.mul(.77).add(.13).add(spots.mul(.09)).sub(polished.mul(.17)), .52, .99),
     float(.105).add(spots.mul(.10)).sub(pool.mul(.035)),
     water.mul(.96),
   );
@@ -480,9 +481,9 @@ function kerbTexture(seed, anisotropy) {
   canvas.width = 32;
   canvas.height = 128;
   const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#b3261e';
+  ctx.fillStyle = '#c93428';
   ctx.fillRect(0, 0, 32, 64);
-  ctx.fillStyle = '#ecebe4';
+  ctx.fillStyle = '#f6f4ed';
   ctx.fillRect(0, 64, 32, 64);
   // Borda arredondada da zebra fica um pouco mais escura.
   const lip = ctx.createLinearGradient(0, 0, 32, 0);
@@ -494,7 +495,7 @@ function kerbTexture(seed, anisotropy) {
   ctx.fillRect(0, 0, 32, 128);
   const rng = random(seed + 977);
   for (let i = 0; i < 260; i++) {
-    ctx.fillStyle = rng() > .3 ? 'rgba(40,36,32,.22)' : 'rgba(25,22,20,.45)';
+    ctx.fillStyle = rng() > .3 ? 'rgba(40,36,32,.17)' : 'rgba(25,22,20,.37)';
     ctx.fillRect(rng() * 32, rng() * 128, .6 + rng() * 1.8, .6 + rng() * 3.5);
   }
   const map = new T.CanvasTexture(canvas);
@@ -790,6 +791,7 @@ export async function createWorld(canvas, track, {
   const cockpit = makeCockpit(kartView);
   addWaterBeading(kartView.group,wetnessNode);
   const rain=addRain(scene,track.seed);
+  const collisionEffects=addCollisionEffects(scene);
   const tireTrail = addTireTrail(scene, track, kartView.rearWheels);
   const camera = new T.PerspectiveCamera(56, 1, .07, 1800);
   const scenePass = pass(scene, camera);
@@ -907,12 +909,23 @@ export async function createWorld(canvas, track, {
       look.lerp(target, blend);
     }
     lastKartPosition.set(kart.x, 0, kart.z);
+    const impact = kart.impact ?? 0;
+    if (impact > .001) {
+      const sideX = -Math.sin(kart.angle) * (kart.impactSide || 1);
+      const sideZ = Math.cos(kart.angle) * (kart.impactSide || 1);
+      camera.position.x += sideX * impact * .055;
+      camera.position.y += impact * .04;
+      camera.position.z += sideZ * impact * .055;
+      look.x += sideX * impact * .022;
+      look.z += sideZ * impact * .022;
+    }
     camera.lookAt(look);
     rainClock.value+=dt;
     rainClockNode.value=rainClock.value;
     settle(dt);
     lighting.update(kart,camera,dt);
     rain.update(kart,dt);
+    collisionEffects.update(kart,dt);
     startGantry.update(dt);
   }
   return {

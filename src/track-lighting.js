@@ -40,7 +40,7 @@ export function createAtmosphereColor(ray, {photo, phase, rain, clock, sun}) {
   const cloud=noise(cloudUv.mul(.72)).mul(.62)
     .add(noise(cloudUv.mul(2.5)).mul(.27))
     .add(noise(cloudUv.mul(5.5)).mul(.11));
-  const cloudCover=smoothstep(.51,.65,cloud);
+  const cloudCover=smoothstep(.59,.73,cloud);
   const sunDot=max(0,dot(ray,sun));
   const sunlit=smoothstep(.06,.46,sunDot);
   const dayCloud=mix(vec3(.32,.39,.49),vec3(.93,.95,.97),sunlit);
@@ -79,8 +79,8 @@ export function createAtmosphereColor(ray, {photo, phase, rain, clock, sun}) {
   color=mix(color,mix(darkValley,nightWithStars.mul(float(1).add(rain.mul(.36).mul(cloud))),skyMask),night);
   // Apply a restrained atmospheric veil after the weather and night layers; the upper sky stays untouched.
   color=mix(color,air,horizon.mul(mix(.055,.18,rain)));
-  const sunDisk=smoothstep(.99991,.999975,sunDot);
-  const sunGlow=pow(sunDot,100).mul(.29).add(pow(sunDot,13).mul(.097)).add(sunDisk.mul(6.4));
+  const sunDisk=smoothstep(.99982,.99994,sunDot);
+  const sunGlow=pow(sunDot,92).mul(.34).add(pow(sunDot,12).mul(.11)).add(sunDisk.mul(7.2));
   color=color.add(float(1).sub(rain).mul(float(1).sub(night))
     .mul(mix(vec3(1,.71,.37),vec3(1,.46,.19),dusk)).mul(sunGlow)
     .mul(smoothstep(.06,.155,ray.y)));
@@ -334,8 +334,14 @@ export function addTrackLighting(scene, renderer, track, panorama) {
   function conditionsFor(hour,wet) {
     const preset=times[hour];
     const night=hour==='night';
+    const startTangent=track.at(1-14/track.length).tangent;
+    const daySun=new T.Vector3(
+      startTangent.x*.96-startTangent.z*.08,
+      .63,
+      startTangent.z*.96+startTangent.x*.08,
+    ).normalize();
     return {
-      sun:new T.Vector3().fromArray(preset.sun).normalize(),
+      sun:hour==='day' ? daySun : new T.Vector3().fromArray(preset.sun).normalize(),
       phase:preset.phase, rain:Number(wet),
       sky:new T.Color(wet ? (night?0x809cc7:0xb9cbdf) : preset.sky),
       ground:new T.Color(night?0x37465f:wet?0x596878:0x7e775f),

@@ -25,8 +25,8 @@ function contactSurface(track, x, z, forwardX, forwardZ, longitudinal, lateral) 
 }
 
 function resolveBarrierCollision(kart, track) {
-  if (typeof track.surfaces?.barrierAt !== 'function') return false;
-  let contacted = false;
+  if (typeof track.surfaces?.barrierAt !== 'function') return null;
+  let impact = null;
   for (let pass = 0; pass < 2; pass++) {
     const fx = Math.cos(kart.angle), fz = Math.sin(kart.angle);
     const nx = -fz, nz = fx;
@@ -49,14 +49,16 @@ function resolveBarrierCollision(kart, track) {
         normalZ: tangent.x * side,
         longitudinal,
         side,
+        pointX: cornerX,
+        pointZ: cornerZ,
       };
     }
     if (!hit) break;
-    contacted = true;
     kart.x -= hit.normalX * (deepest + .006);
     kart.z -= hit.normalZ * (deepest + .006);
     const normalSpeed = kart.vx * hit.normalX + kart.vz * hit.normalZ;
     if (normalSpeed > 0) {
+      if (!impact || normalSpeed > impact.speed) impact = {...hit, speed:normalSpeed};
       const tangentX = kart.vx - hit.normalX * normalSpeed;
       const tangentZ = kart.vz - hit.normalZ * normalSpeed;
       const reflectedNormal = -normalSpeed * .18;
@@ -65,14 +67,15 @@ function resolveBarrierCollision(kart, track) {
       kart.angle += clamp(hit.longitudinal * hit.side * normalSpeed * .008, -.055, .055);
     }
   }
-  return contacted;
+  return impact;
 }
 
 export function spawn(track) {
   const {point, tangent} = track.at(1 - 14 / track.length);
   return {x: point.x, z: point.z, angle: Math.atan2(tangent.z, tangent.x),
     vx: 0, vz: 0, speed: 0, steer: 0, spin: 0, throttle: 0, brake: 0,
-    squeal: 0, smoke: 0, dust: 0, spray: 0, gravel: 0};
+    squeal: 0, smoke: 0, dust: 0, spray: 0, gravel: 0,
+    impact:0, impactId:0, impactSide:1, impactSpeed:0};
 }
 
 export function drive(kart, input, track, dt, wetness = 0) {
@@ -120,7 +123,18 @@ export function drive(kart, input, track, dt, wetness = 0) {
   kart.z += kart.vz * dt;
   const location = track.nearest(kart.x, kart.z);
   const offTrack = location.distance > track.width / 2 + 1.35;
-  resolveBarrierCollision(kart, track);
+  kart.impact = Math.max(0, (kart.impact ?? 0) - dt * 4.8);
+  const collision = resolveBarrierCollision(kart, track);
+  if (collision?.speed > 2.35) {
+    kart.impact = Math.max(kart.impact, clamp(collision.speed / 8.5, .24, 1));
+    kart.impactId = (kart.impactId ?? 0) + 1;
+    kart.impactSide = collision.side;
+    kart.impactSpeed = collision.speed;
+    kart.impactX = collision.pointX;
+    kart.impactZ = collision.pointZ;
+    kart.impactNormalX = collision.normalX;
+    kart.impactNormalZ = collision.normalZ;
+  }
   const afterContact = track.nearest(kart.x, kart.z);
   const escapedSide = Math.sign(afterContact.offset);
   const escapedBarrier = escapedSide && typeof track.surfaces?.barrierAt === 'function'
