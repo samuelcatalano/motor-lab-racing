@@ -4,6 +4,7 @@ import { abs, dot, float, length, mix, positionWorld, reflector, sin, smoothstep
 import { buildKart } from './kart-view.js';
 import { random, surfaceMaps } from './surfaces.js';
 import { times } from './conditions.js';
+import { createFxPbrController } from './fx-materials.js';
 
 const portalZ = -3.65;
 const floorWidth = 13;
@@ -553,7 +554,7 @@ function buildSunBand(scene) {
   return sun;
 }
 
-function buildApron(scene) {
+function buildApron(scene, hdr) {
   const high = uniform(new T.Color(0x7b92a5));
   const low = uniform(new T.Color(0xd7dbd4));
   const condition = uniform(0), precipitation = uniform(0);
@@ -599,10 +600,10 @@ function buildApron(scene) {
   asphalt.receiveShadow = true;
   scene.add(asphalt);
 
-  const reflection = reflector({resolutionScale:.33, bounces:false, samples:0});
+  const reflection = hdr ? reflector({resolutionScale:.33, bounces:false, samples:0}) : null;
   const sheen = uniform(0);
   const wet = new T.MeshBasicNodeMaterial({transparent:true, depthWrite:false});
-  wet.colorNode = reflection.rgb;
+  wet.colorNode = reflection ? reflection.rgb : vec3(.20, .25, .29);
   // Fora: mesma faixa de antes (forte junto ao portão, some a 12 m). Dentro: só uma poça
   // rasa no vão do portão, de borda ondulada, que nunca chega ao fundo da garagem.
   const out = float(portalZ).sub(positionWorld.z);
@@ -615,7 +616,7 @@ function buildApron(scene) {
   const damp = new T.Mesh(new T.PlaneGeometry(26, 13.6), wet);
   damp.rotation.x = -Math.PI / 2;
   damp.position.set(0, .006, portalZ - 5.2);
-  damp.add(reflection.target);
+  if (reflection) damp.add(reflection.target);
   scene.add(damp);
 
   function box(material, x, y, z, width, height, depth) {
@@ -733,17 +734,21 @@ const moods = [
   {sky:[0x111c36, 0x455273], rim:0x819fcf, outside:.34, night:1},
 ];
 
-export function createGaragePreview(renderer, canvas, kartBody, contact, initialHour, initialWet, workshopProps = null) {
+export function createGaragePreview(renderer, canvas, kartBody, contact, initialHour, initialWet, workshopProps = null, initialGraphics) {
   const target = new T.CanvasTarget(canvas);
+  // WebGLBackend has a single context tied to the renderer's original canvas.
+  const copyContext = renderer.backend.isWebGLBackend ? canvas.getContext('2d') : null;
+  let sizedWebGL = false;
   const scene = new T.Scene();
   const camera = new T.PerspectiveCamera(36, 1, .04, 100);
   scene.background = new T.Color(0x343c40);
-  scene.environment = workshopEnvironment();
+  const hdr = renderer.motorLabCapabilities?.hdr !== false;
+  scene.environment = hdr ? workshopEnvironment() : null;
   scene.fog = new T.Fog(0x343c40, 18, 70);
 
   buildWorkshop(scene, renderer);
   if (workshopProps) scene.add(workshopProps);
-  const exterior = buildApron(scene);
+  const exterior = buildApron(scene, hdr);
   const dust = buildDust(scene);
   const key = new T.SpotLight(0xfff0dc, 143, 16, .66, .62, 2);
   key.position.set(1.55, 3.22, 2.58);
@@ -777,6 +782,9 @@ export function createGaragePreview(renderer, canvas, kartBody, contact, initial
   });
 
   const group = buildKart(scene, kartBody && clone(kartBody), {preserveAuthoredElbows:true});
+  const pbr = createFxPbrController(initialGraphics);
+  pbr.applyKart(group.group);
+  let fx = initialGraphics?.enabled === true;
   const parked = {x:0, z:0, angle:Math.PI / 2 + .40, steer:0, spin:0};
   const idle = {lean:0, pitch:0, look:0};
   group.update(parked, 0, idle);
@@ -789,7 +797,7 @@ export function createGaragePreview(renderer, canvas, kartBody, contact, initial
   collectResources(kartBody, ...shared);
   const owned = resourceSets();
   collectResources(scene, ...owned);
-  owned[2].add(scene.environment);
+  if (scene.environment) owned[2].add(scene.environment);
   // Criado depois de collectResources: o dispose() abaixo libera estes materiais e a textura.
   const vapor = buildExhaustVapor(scene);
   const halos = buildFloodHalos(scene);
@@ -814,6 +822,12 @@ export function createGaragePreview(renderer, canvas, kartBody, contact, initial
   let reveal = {t: 0, duration: 2.4, running: false, resolve: () => {}};
   return {
     get pendingCompile() { return pendingCompile; },
+    setGraphics(graphics) {
+      if (disposed || fx === graphics.enabled) return;
+      fx = graphics.enabled;
+      pbr.setGraphics(graphics);
+      dirty = true;
+    },
     setPanorama(map) {
       if (disposed) return;
       exterior.usePanorama(map);
@@ -889,8 +903,10 @@ export function createGaragePreview(renderer, canvas, kartBody, contact, initial
       rim.intensity = light.outside * .74 + light.night * .47;
       key.color.copy(warmKey).lerp(nightKey, light.night);
       // À noite a luz principal e o ambiente diminuem; as calhas iluminam a oficina.
-      key.intensity = 144 - light.night * 27;
-      bounce.intensity = .75 - .55 * light.night;
+      key.intensity = (144 - light.night * 27) * (fx ? .92 : 1);
+      key.shadow.intensity = fx ? .72 : .63;
+      contact.material.opacity = fx ? .92 : 1;
+      bounce.intensity = .75 - .55 * light.night + (fx ? .09 : 0) + (hdr ? 0 : .31);
       scene.environmentIntensity = .81 - light.night * .56;
       for (const lamp of ceilingLights) lamp.intensity = 24 * light.night;
       // Sol de fim de tarde: zero de dia e de noite, pico no fim de tarde; a chuva o apaga quase todo.
@@ -927,17 +943,32 @@ export function createGaragePreview(renderer, canvas, kartBody, contact, initial
       }
       camera.lookAt(lookAt);
       const mainTarget = renderer.getCanvasTarget();
-      renderer.setCanvasTarget(target);
+      if (!copyContext) renderer.setCanvasTarget(target);
       try {
         if (resized) {
           width = nextWidth;
           height = nextHeight;
-          const ratio = Math.min(window.devicePixelRatio, 1.4, 2600 / width);
-          target.setDrawingBufferSize(width, height, ratio);
+          const ratio = Math.min(window.devicePixelRatio, 1.4, 2600 / width,
+            (renderer.motorLabCapabilities?.maxRenderSize ?? Infinity) / Math.max(width, height));
+          if (copyContext) {
+            // The track subsequently sets its own buffer size; don't resize on each garage frame.
+            if (!sizedWebGL) {
+              mainTarget.setDrawingBufferSize(width, height, ratio);
+              sizedWebGL = true;
+            }
+          } else target.setDrawingBufferSize(width, height, ratio);
           camera.fov = lerp(36, 34, T.MathUtils.smoothstep(width / height, 1.8, 2.39));
           camera.setViewOffset(width, height, -width * .173, height * .016, width, height);
         }
         renderer.render(scene, camera);
+        if (copyContext) {
+          const source = renderer.domElement;
+          if (canvas.width !== source.width || canvas.height !== source.height) {
+            canvas.width = source.width;
+            canvas.height = source.height;
+          }
+          copyContext.drawImage(source, 0, 0);
+        }
         if (!compiled) {
           // Pré-compila em segundo plano o que ainda está oculto (poça, chuva, halos, vapor), para a
           // primeira troca de clima ou hora não travar. A projeção do compileAsync é síncrona, então
@@ -951,7 +982,7 @@ export function createGaragePreview(renderer, canvas, kartBody, contact, initial
           for (const node of hidden) node.visible = false;
         }
       } finally {
-        renderer.setCanvasTarget(mainTarget);
+        if (!copyContext) renderer.setCanvasTarget(mainTarget);
       }
       // Movimento reduzido para de renderizar quando parado; durante a troca os quadros continuam.
       dirty = reducedMotion && fade < 1;
@@ -961,7 +992,7 @@ export function createGaragePreview(renderer, canvas, kartBody, contact, initial
       disposed = true;
       dolly?.resolve();
       reveal?.resolve?.();
-      exterior.reflection.dispose();
+      exterior.reflection?.dispose();
       key.shadow.dispose();
       sun.shadow.dispose();
       owned.forEach((items, i) => {

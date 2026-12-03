@@ -314,9 +314,10 @@ export function duskCurve(elapsed,seconds=duskSeconds) {
 const reducedMotion=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
 export function fadeSeconds() { return reducedMotion?.matches ? .3 : duskSeconds; }
 
-export function addTrackLighting(scene, renderer, track, panorama) {
+export function addTrackLighting(scene, renderer, track, panorama, graphics) {
   const {sky,uniforms,nodes}=atmosphere(scene,panorama);
-  if (panorama) {
+  const hdr = renderer.motorLabCapabilities?.hdr !== false;
+  if (panorama && hdr) {
     scene.environment=panorama.lighting;
     scene.environmentRotation.y=panorama.sameExposure ? .72 : -.85;
   }
@@ -330,6 +331,7 @@ export function addTrackLighting(scene, renderer, track, panorama) {
   scene.add(skyLight,sun,sun.target);
   const lamps=floodlights(scene,track);
   const fog=scene.fog=new T.FogExp2(0xbecacc,.0012);
+  let fx = graphics?.enabled === true;
   // Valores numéricos de um horário; a transição mistura dois deles numa curva contínua.
   function conditionsFor(hour,wet) {
     const preset=times[hour];
@@ -345,9 +347,10 @@ export function addTrackLighting(scene, renderer, track, panorama) {
       phase:preset.phase, rain:Number(wet),
       sky:new T.Color(wet ? (night?0x809cc7:0xb9cbdf) : preset.sky),
       ground:new T.Color(night?0x37465f:wet?0x596878:0x7e775f),
-      fill:preset.fill + (wet&&!night ? .10 : 0),
+      fill:preset.fill + (wet&&!night ? .10 : 0) + (!hdr && !night ? .38 : 0) +
+        (fx ? (night ? (wet ? .12 : 0) : wet ? .04 : .09) : 0),
       sunColor:new T.Color(wet?0xdbe7f0:preset.color),
-      sunPower:night ? 0 : preset.power*(wet?.11:1),
+      sunPower:night ? 0 : preset.power*(wet ? .11 : fx ? .89 : 1),
       ambient:preset.ambient*(wet?.74:1),
       fog:new T.Color(night ? (wet?0x202d43:0x162235) : wet?0x687b88:hour==='dusk'?0x9d9696:0xbecacc),
       density:(night?.0039:wet?.0082:hour==='dusk'?.00205:.00115)*(night&&wet?1.73:1),
@@ -377,6 +380,12 @@ export function addTrackLighting(scene, renderer, track, panorama) {
   return {
     reflections:lamps.reflections,
     get transitioning() { return transition!==null; },
+    setGraphics(next) {
+      const enabled = next.enabled === true;
+      if (fx === enabled) return;
+      fx = enabled;
+      if (current) this.set(current.hour, current.wet, true);
+    },
     set(hour,wet,snap=false) {
       // Mesmo alvo: não reinicia a curva (applyConditions repete a condição já aplicada).
       if (current && !snap && current.hour===hour && current.wet===wet) return;

@@ -1,50 +1,92 @@
-const fixed = {performance:.65, balanced:.8, high:1};
-const levels = [.65, .8, 1];
-const windowMs = 1600;
-const slowFrame = 18.5;
-const recoveryDelay = 8000;
+const presets = Object.freeze({
+  off: [1, 'ultra'],
+  low: [.67, 'low'],
+  medium: [.75, 'medium'],
+  high: [.85, 'high'],
+  ultra: [1, 'ultra'],
+});
+const scales = Object.freeze({native:1, 'ultra-quality':.85, quality:.75, balanced:.8, performance:.65});
+const autoLevels = [.67, .75, .85, 1];
+const tiers = ['low', 'medium', 'high', 'high'];
+const targets = [30, 60, 120];
+const legacy = {
+  auto:{profile:'auto'},
+  high:{profile:'high', resolution:'native'},
+  balanced:{profile:'medium', resolution:'balanced'},
+  performance:{profile:'low', resolution:'performance'},
+};
 
-export function createRenderQuality(initialProfile) {
-  let profile, level, cooldown;
-  let elapsed = 0, frames = 0, slow = 0, healthy = 0;
-  function resetWindow() { elapsed = frames = slow = 0; }
-  function resetSamples() { resetWindow(); healthy = 0; }
+export function graphicsPreferences(input) {
+  if (typeof input === 'string') input = Object.hasOwn(legacy, input) ? legacy[input] : null;
+  const {profile, resolution, target} = input ?? {};
+  return {
+    profile: Object.hasOwn(presets, profile) ? profile : 'auto',
+    resolution: Object.hasOwn(scales, resolution) ? resolution : 'auto',
+    target: targets.includes(target) ? target : 60,
+  };
+}
+
+export function createRenderQuality(initialSettings) {
+  let settings, level, graphics, elapsed, healthy, cooldown, warmup, frames, misses, cpuBusy;
+  function resetWindow() {
+    elapsed = frames = misses = cpuBusy = 0;
+  }
+  function resetSamples() {
+    resetWindow();
+    healthy = 0;
+    warmup = 2000;
+  }
+  function updateGraphics() {
+    const {profile, resolution} = settings;
+    const [defaultScale, tier] = presets[profile] ?? [autoLevels[level], tiers[level]];
+    graphics = {enabled:profile !== 'off', tier, scale:scales[resolution] ?? defaultScale, singleSample:profile === 'low'};
+  }
   function select(next) {
-    profile = next === 'auto' || Object.hasOwn(fixed, next) ? next : 'high';
-    level = levels.length - 1;
+    settings = graphicsPreferences(next);
+    level = 2;
     cooldown = 0;
     resetSamples();
+    updateGraphics();
   }
-  select(initialProfile);
+  select(initialSettings);
   return {
     select, resetSamples,
-    get profile() { return profile; },
-    get scale() { return profile === 'auto' ? levels[level] : fixed[profile]; },
-    sample(ms) {
-      if (profile !== 'auto' || ms <= 0) return false;
+    get settings() { return settings; },
+    get graphics() { return graphics; },
+    get scale() { return graphics.scale; },
+    get adapting() { return settings.profile === 'auto' && settings.resolution === 'auto'; },
+    sample(ms, cpuMs) {
+      if (settings.profile !== 'auto' || settings.resolution !== 'auto' || ms <= 0) return false;
       if (!Number.isFinite(ms) || ms >= 250) { resetSamples(); return false; }
-      elapsed += ms;
-      cooldown = Math.max(0, cooldown - ms);
-      frames++;
-      if (ms > slowFrame) slow++;
-      if (elapsed < windowMs) return false;
-      const missed = slow / frames;
-      resetWindow();
-      if (missed >= .20 && level > 0) {
-        level--;
-        healthy = 0;
-        cooldown = recoveryDelay;
-        return true;
-      }
-      if (missed > .02 || cooldown > 0 || level === levels.length - 1) {
-        healthy = 0;
+      if (warmup > 0) {
+        warmup -= ms;
         return false;
       }
-      // Let quality recover one step at a time after sustained stable playback.
-      if (++healthy < 3) return false;
-      level++;
+      const budget = 1000 / settings.target;
+      cooldown = Math.max(0, cooldown - ms);
+      elapsed += ms;
+      frames++;
+      if (ms > budget * 1.13) {
+        misses++;
+        // CPU frame work can explain a miss even when GPU timing is unavailable.
+        if (cpuMs >= budget * .88) cpuBusy++;
+      }
+      if (elapsed < 1600) return false;
+      const missedFraction = misses / frames;
+      const cpuBound = cpuBusy > misses / 2;
+      resetWindow();
+      if (cooldown > 0) return false;
+      if (missedFraction >= .20 && !cpuBound && level > 0) {
+        level--;
+      } else if (missedFraction > .03 || level === autoLevels.length - 1 || ++healthy < 4) {
+        if (missedFraction > .03) healthy = 0;
+        return false;
+      } else {
+        level++;
+      }
       healthy = 0;
-      cooldown = recoveryDelay;
+      cooldown = 5500;
+      updateGraphics();
       return true;
     },
   };

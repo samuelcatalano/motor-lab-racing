@@ -11,7 +11,7 @@ Abra o endereço exibido pelo Vite. Para produzir os arquivos estáticos de publ
 
 ## Requisito do navegador
 
-O jogo requer WebGPU e um navegador/dispositivo com um adaptador WebGPU disponível. A renderização não usa WebGL como alternativa. Se WebGPU não estiver disponível, a tela informa o requisito e não inicia a corrida. Use uma versão atual do Chrome em um dispositivo com suporte a WebGPU para jogar.
+O Motor Lab Racing usa WebGPU quando disponível e pode rodar em WebGL 2 com aceleração gráfica. Abra **Motor Lab FX** na garagem ou na pausa para escolher o perfil, a resolução da pista e a meta do modo Automático. **FX desligado** restaura o caminho visual anterior. Se nenhuma API gráfica puder ser iniciada, o jogo oferece a opção de tentar novamente.
 
 ## Pilotagem
 

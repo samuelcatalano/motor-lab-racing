@@ -1,7 +1,7 @@
 import { tracks, makeTrack, makeTrackMap, makeTimer } from './track.js';
 import { drive, spawn } from './drive.js';
 import { createWorld } from './boot-world.js';
-import { WebGPUUnavailableError } from './webgpu-renderer.js';
+import { GraphicsUnavailableError } from './adaptive-renderer.js';
 import { makeSound } from './sound.js';
 import { times } from './conditions.js';
 import { hudFields, hudStatus, writeHud, lapNote, splitNote } from './ui/hud.js';
@@ -14,6 +14,7 @@ import { createTrackSelector } from './ui/track-selector.js';
 import { medalTargets, medalFor } from './medals.js';
 import { summarizeLap } from './lap-results.js';
 import { createRenderQuality } from './render-quality.js';
+import { createFxDiagnostics } from './fx-diagnostics.js';
 
 const get = id => document.getElementById(id);
 const routeParams = new URLSearchParams(location.search);
@@ -21,8 +22,19 @@ const requestedTrackId = routeParams.get('track');
 const requestedAutoStart = routeParams.get('start') === '1';
 // Só em desenvolvimento: ?falha=carregamento força uma falha na etapa da pista, uma vez, para testar o "Tentar de novo".
 const simulateLoadFailure = import.meta.env.DEV && routeParams.get('falha') === 'carregamento';
+const devFx = import.meta.env.DEV ? routeParams.get('fx') : null;
+const forcedBackend = import.meta.env.DEV && routeParams.get('backend') === 'webgl' ? 'webgl' : undefined;
+const diagnostics = import.meta.env.DEV && routeParams.get('fx-debug') === '1' ? createFxDiagnostics() : null;
+let nextBackend = forcedBackend;
+let graphicsRecoveryReason;
 let simulatedFailureSpent = false;
-if (location.search) history.replaceState(history.state, '', location.pathname + location.hash);
+if (location.search) {
+  const kept = new URLSearchParams();
+  if (devFx) kept.set('fx', devFx);
+  if (diagnostics) kept.set('fx-debug', '1');
+  if (forcedBackend) kept.set('backend', forcedBackend);
+  history.replaceState(history.state, '', location.pathname + (kept.size ? '?' + kept : '') + location.hash);
+}
 let storage;
 try { storage = window.localStorage; } catch { storage = null; }
 const controlsDialog = get('controls-dialog');
@@ -47,15 +59,31 @@ let controlsDialogOpener = null;
 let raceStartInProgress = false;
 const readChoice = key => readStored(storage, choiceKey(key), choiceLegacyKeys(key));
 const saveChoice = (key, value) => writeStored(storage, choiceKey(key), value);
-const renderQuality = createRenderQuality(readChoice('render-quality'));
-const qualityControl = get('render-quality');
-const qualityScale = get('render-scale');
-qualityControl.value = renderQuality.profile;
-function showRenderScale() {
-  setHidden(qualityScale, renderQuality.profile !== 'auto');
-  if (renderQuality.profile === 'auto') setText('render-scale', 'Escala em uso · ' + Math.round(renderQuality.scale * 100) + '%');
+const graphicsStorage = 'motor-lab-fx-v1';
+function savedGraphics() {
+  const saved = readChoice(graphicsStorage);
+  if (saved === null) return readChoice('render-quality');
+  try { return JSON.parse(saved); } catch { return null; }
 }
-showRenderScale();
+const renderQuality = createRenderQuality(devFx === 'off' || devFx === 'on' || devFx === 'compare'
+  ? {profile:devFx === 'off' ? 'off' : 'ultra', resolution:'native'}
+  : savedGraphics());
+const qualityControl = get('render-quality');
+const resolutionControl = get('render-resolution');
+const targetControl = get('render-target');
+function syncGraphicsControls() {
+  const {profile, resolution, target} = renderQuality.settings;
+  qualityControl.value = profile;
+  resolutionControl.value = resolution;
+  targetControl.value = target;
+  targetControl.disabled = qualityControl.disabled || !renderQuality.adapting;
+  showRenderScale();
+}
+function showRenderScale(capabilities) {
+  const compatibility = capabilities?.hdr === false ? ' · modo compatível, sem HDR' : '';
+  setText('render-scale', 'Pista · ' + Math.round(renderQuality.scale * 100) + '%' + compatibility);
+}
+syncGraphicsControls();
 let definition = tracks.find(item => item.id === requestedTrackId)
   ?? tracks.find(item => item.id === readChoice('track'))
   ?? tracks[0];
@@ -455,7 +483,7 @@ function loadingProgress({stage, loaded, total, progress}, preparing = 'Preparan
     setLoadingStep('webgpu', 'active');
     updateLoading(COPY.webgpuInitializing);
   }
-  else if (stage === 'webgpu-ready') {
+  else if (stage === 'renderer-ready') {
     setLoadingStep('webgpu', 'complete');
     updateLoading('Preparando a garagem…');
   }
@@ -487,7 +515,8 @@ function setConditionsBusy(busy) {
   get('restart').disabled = busy;
   get('return-garage').disabled = busy;
   photoTrigger.disabled = busy;
-  qualityControl.disabled = busy;
+  qualityControl.disabled = resolutionControl.disabled = get('render-reset').disabled = busy;
+  targetControl.disabled = busy || !renderQuality.adapting;
   updateFirstVisitTip();
 }
 // Troca de clima ou hora sem tela de carregamento e sem bloquear os seletores: o novo alvo substitui
@@ -524,16 +553,60 @@ function changeConditions(nextHour, nextWet) {
 }
 weatherControl.addEventListener('change', () => changeConditions(hour, weatherControl.value === 'rain'));
 hourControl.addEventListener('change', () => changeConditions(hourControl.value, wet));
-qualityControl.addEventListener('change', () => {
-  renderQuality.select(qualityControl.value);
-  saveChoice('render-quality', renderQuality.profile);
-  world?.setRenderScale(renderQuality.scale);
-  showRenderScale();
+function applyGraphics() {
+  world?.setGraphics(renderQuality.graphics);
+  garage?.setGraphics?.(renderQuality.graphics);
+  showRenderScale(world?.capabilities);
   snap = true;
-});
+}
+function setGraphicsPreferences(preferences, persist = true) {
+  renderQuality.select(preferences);
+  if (persist) saveChoice(graphicsStorage, JSON.stringify(renderQuality.settings));
+  syncGraphicsControls();
+  applyGraphics();
+  diagnostics?.reset();
+  showGraphicsDiagnostics();
+}
+for (const control of [qualityControl, resolutionControl, targetControl]) {
+  control.addEventListener('change', () => setGraphicsPreferences({
+    profile:qualityControl.value, resolution:resolutionControl.value, target:Number(targetControl.value),
+  }));
+}
+get('render-reset').addEventListener('click', () => setGraphicsPreferences(null));
+if (import.meta.env.DEV && (diagnostics || devFx === 'compare')) {
+  window.motorLabFx = {
+    set: preferences => setGraphicsPreferences(preferences, false),
+    resetMetrics: () => diagnostics?.reset(),
+    async measureGpu() {
+      const ms = state === 'drive' ? await world?.measureGpu() : null;
+      diagnostics?.recordGpu(ms);
+      return ms;
+    },
+    metrics: () => ({
+      ...diagnostics?.snapshot(), ...world?.capabilities,
+      ...renderQuality.settings, scale:renderQuality.scale, tier:renderQuality.graphics.tier,
+    }),
+  };
+}
+function showGraphicsDiagnostics() {
+  if (!diagnostics) return;
+  const details = get('render-diagnostics');
+  const {fps, p50, p95, gpuMs, internal, canvas, drawCalls, triangles, backend, fallback} = window.motorLabFx.metrics();
+  details.hidden = !fps;
+  if (!fps) return;
+  const api = backend === 'webgpu' ? 'WebGPU' : 'WebGL 2';
+  details.textContent = [
+    api + (fallback ? ' (alternativo)' : ''), internal.join('×') + ' → ' + canvas.join('×'),
+    fps.toFixed(1) + ' FPS', 'P50 / P95 ' + p50.toFixed(1) + ' / ' + p95.toFixed(1) + ' ms',
+    ...(gpuMs ? ['GPU ' + gpuMs.toFixed(1) + ' ms'] : []),
+    drawCalls + ' chamadas', triangles.toLocaleString('pt-BR') + ' triângulos',
+  ].join(' · ');
+}
 function mode(next) {
   if (next === 'drive' && conditionsBusy) return;
   renderQuality.resetSamples();
+  if (next === 'drive') diagnostics?.reset();
+  else showGraphicsDiagnostics();
   if (next !== 'pause' && photoFraming) closePhotoMode(false);
   if (next !== 'drive' && frontViewHeld) {
     frontViewHeld = false;
@@ -1150,15 +1223,28 @@ function dashboard(input) {
   ctx.fill();
   return lapTime;
 }
+let previousFrameCpu = 0;
+function renderFrame(kart, dt, cameraMode, snap, lapTime, bestLap, photo) {
+  const activeWorld = world;
+  try {
+    activeWorld.render(kart, dt, cameraMode, snap, lapTime, bestLap, photo);
+    return world === activeWorld;
+  } catch (error) {
+    if (activeWorld.capabilities.backend === 'webgpu') {
+      nextBackend = 'webgl';
+      graphicsRecoveryReason = error.message;
+    }
+    console.error('Não foi possível desenhar a pista.', error);
+    showStartupError(error, true);
+    return false;
+  }
+}
 function frame(now) {
   const frameMs = previous ? now - previous : 0;
   const dt = Math.min(.075, frameMs / 1000);
   previous = now;
   if (state === 'drive') {
-    if (renderQuality.sample(frameMs)) {
-      world?.setRenderScale(renderQuality.scale);
-      showRenderScale();
-    }
+    const cpuStart = renderQuality.adapting || diagnostics ? performance.now() : 0;
     const input = readInput();
     accumulator += dt;
     while (accumulator >= step) {
@@ -1169,14 +1255,22 @@ function frame(now) {
     }
     sound.update(true, kart.speed, input.throttle, kart.squeal, kart.steer, wet ? 1 : 0);
     const lapTime = dashboard(input);
-    world?.render(kart, dt, frontViewHeld ? 3 : camera, snap, lapTime, format(timer.best));
+    if (world && renderFrame(kart, dt, frontViewHeld ? 3 : camera, snap, lapTime, format(timer.best)) && cpuStart) {
+      const cpuMs = performance.now() - cpuStart;
+      if (diagnostics) diagnostics.record(now, cpuMs, world.graphicsMetrics());
+      if (!document.hidden && !conditionsBusy && renderQuality.sample(frameMs, previousFrameCpu)) {
+        world.setGraphics(renderQuality.graphics);
+        showRenderScale(world.capabilities);
+      }
+      previousFrameCpu = cpuMs;
+    }
     snap = false;
   } else {
     sound.update(false, 0, 0);
     // Pausado, a pista continua visível: segue desenhando enquanto a troca de condição interpola.
     if (world && !conditionsBusy && (snap || world.transitioning)) {
       if (!snap) world.settle(dt);
-      world.render(kart, 0, camera, snap, format(timer.elapsed(time)), format(timer.best), photoFraming);
+      renderFrame(kart, 0, camera, snap, format(timer.elapsed(time)), format(timer.best), photoFraming);
       snap = false;
     }
   }
@@ -1207,20 +1301,20 @@ function showStartupError(error, deviceLost = false) {
     if (!recoverPausedSession) get('start').querySelector('.primary-label').textContent = 'Entrar na pista';
   }
   setText('track-meta', COPY.sceneInterrupted);
-  const webgpuMissing = error instanceof WebGPUUnavailableError;
+  const graphicsMissing = error instanceof GraphicsUnavailableError;
   const step = COPY.failureStep[activeLoadingStep] ?? COPY.failureStep.webgpu;
   preGridRoot.dataset.error = 'true';
   get('renderer-status').hidden = true;
-  get('error-help').hidden = !webgpuMissing;
+  get('error-help').hidden = !graphicsMissing;
   get('loading-failure').textContent = deviceLost
     ? (recoverPausedSession ? 'A corrida foi pausada. Tente restaurar a imagem para continuar.'
       : 'Tente restaurar a imagem para continuar.')
-    : webgpuMissing ? 'Não dá para abrir a garagem neste navegador.'
+    : graphicsMissing ? 'Não dá para abrir a garagem neste navegador.'
       : 'Falhou ao preparar ' + step + '. ' + COPY.failureRetry;
   get('loading-failure').hidden = false;
   get('retry').hidden = false;
   get('reload').hidden = false;
-  showLoading(deviceLost ? 'Conexão com a GPU interrompida' : webgpuMissing ? 'WebGPU indisponível' : COPY.sceneFailed, true);
+  showLoading(deviceLost ? 'Conexão com a GPU interrompida' : graphicsMissing ? 'Renderização 3D indisponível' : COPY.sceneFailed, true);
   get('loading-track').hidden = true;
   setTech(error?.message ?? '');
   setLoadingStep(deviceLost ? 'webgpu' : activeLoadingStep, 'error');
@@ -1230,11 +1324,12 @@ function showStartupError(error, deviceLost = false) {
 async function startGame({inPlace = false} = {}) {
   if (startupPending) return false;
   startupPending = true;
-  let initializing = true, deviceLoss;
+  let initializing = true, deviceLoss, backendUsed, fallback;
   let signalLoss;
   const lost = new Promise(resolve => { signalLoss = resolve; });
   const startupProgress = progress => {
     if (!initializing) return;
+    if (progress.stage === 'renderer-ready') backendUsed = progress.backend;
     loadingProgress(progress);
     if (simulateLoadFailure && !simulatedFailureSpent && progress.stage === 'scene') {
       simulatedFailureSpent = true;
@@ -1248,10 +1343,15 @@ async function startGame({inPlace = false} = {}) {
       garageCanvas:get('garage'),
       initialHour:hour,
       initialWet:wet,
-      initialRenderScale:renderQuality.scale,
+      initialGraphics:renderQuality.graphics,
+      backend:nextBackend,
       onGarageReady:showGarage,
       onDeviceLost(info) {
         deviceLoss = new Error(info.message);
+        if (backendUsed === 'webgpu') {
+          nextBackend = 'webgl';
+          graphicsRecoveryReason = info.message;
+        }
         signalLoss();
         if (!initializing) showStartupError(deviceLoss, true);
       },
@@ -1263,12 +1363,19 @@ async function startGame({inPlace = false} = {}) {
     await Promise.race([world.prepareConditions(hour, wet, startupProgress), lost]);
     if (deviceLoss) throw deviceLoss;
     applyConditions();
+    applyGraphics();
     world.render(kart, 0, camera, true, format(timer.elapsed(time)), format(timer.best));
     snap = false;
     updateTrackSelection(selectedDefinition, false);
     await afterPaint();
     if (deviceLoss) throw deviceLoss;
     initializing = false;
+    if (graphicsRecoveryReason && world.capabilities.backend === 'webgl') {
+      world.capabilities.fallback = true;
+      world.capabilities.fallbackReason = graphicsRecoveryReason;
+    }
+    const backendName = world.capabilities.backend === 'webgpu' ? 'WebGPU' : 'WebGL 2';
+    setText('renderer-name', backendName + ' ativo');
     get('renderer-status').hidden = false;
     if (recoverPausedSession) {
       recoverPausedSession = false;
@@ -1296,23 +1403,35 @@ async function startGame({inPlace = false} = {}) {
     return true;
   } catch (error) {
     initializing = false;
-    if (inPlace && !deviceLoss) {
+    if (backendUsed === 'webgpu' && !simulateLoadFailure) {
+      fallback = true;
+      nextBackend = 'webgl';
+      graphicsRecoveryReason = error.message;
+      closeGarage();
+      world?.dispose();
+      world = null;
+      console.warn('WebGPU interrompido durante a inicialização. Tentando WebGL 2.', error);
+    } else if (inPlace && !deviceLoss && !nextBackend) {
       world?.dispose();
       console.warn('Troca de traçado sem recarga falhou; recarregando a página.', error);
       reloadOnTrack(definition.id);
       return false;
+    } else {
+      showStartupError(error, Boolean(deviceLoss));
+      console.error(error);
+      return false;
     }
-    showStartupError(error, Boolean(deviceLoss));
-    console.error(error);
-    return false;
   } finally {
     startupPending = false;
   }
+  if (fallback) {
+    resetStartupView();
+    return startGame({inPlace});
+  }
 }
 
-// "Tentar de novo" refaz a inicialização na mesma página, com canvas novos (o contexto WebGPU anterior fica preso ao canvas).
-function retryStartup() {
-  if (startupPending || preGridRoot.dataset.error !== 'true') return;
+// Uma API diferente precisa de canvas novos, pois o tipo de contexto não pode ser trocado.
+function resetStartupView() {
   preGridRoot.dataset.error = 'false';
   get('error-help').hidden = true;
   get('loading-failure').hidden = true;
@@ -1325,6 +1444,10 @@ function retryStartup() {
   for (const name of Object.keys(loadingStepNames)) setLoadingStep(name, 'pending');
   replaceCanvas('scene');
   replaceCanvas('garage');
+}
+function retryStartup() {
+  if (startupPending || preGridRoot.dataset.error !== 'true') return;
+  resetStartupView();
   void startGame();
 }
 get('retry').addEventListener('click', retryStartup);

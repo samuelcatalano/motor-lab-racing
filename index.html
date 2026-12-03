@@ -117,7 +117,7 @@
               <div class="loading-heading"><span class="loading-lamp" aria-hidden="true"></span><span id="loading-copy">Preparando a garagem…</span><span id="loading-value"></span></div>
               <div id="loading-track" class="loading-track" role="progressbar" aria-label="Progresso do carregamento" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-indeterminate="true"><span id="loading-progress"></span></div>
               <p id="loading-failure" class="loading-failure" hidden></p>
-              <p id="error-help" class="error-help" hidden>O jogo precisa de WebGPU para desenhar a cena 3D. Use um navegador atualizado com aceleração por hardware ativada e tente novamente.</p>
+              <p id="error-help" class="error-help" hidden>O jogo precisa de WebGPU ou WebGL 2 para desenhar a cena 3D. Use um navegador atualizado com aceleração por hardware ativada e tente novamente.</p>
               <div class="loading-actions">
                 <button id="retry" class="loading-retry" type="button" hidden>Tentar de novo</button>
                 <button id="reload" class="loading-retry" type="button" hidden>Recarregar jogo</button>
@@ -126,7 +126,7 @@
           </div>
           <details class="loading-details">
             <summary>Detalhes técnicos</summary>
-            <p class="loading-tech"><span id="renderer-status" class="renderer-badge" role="status" aria-live="polite" hidden><i aria-hidden="true"></i> WebGPU ativo</span> <span id="loading-tech-steps"></span></p>
+            <p class="loading-tech"><span id="renderer-status" class="renderer-badge" role="status" aria-live="polite" hidden><i aria-hidden="true"></i> <span id="renderer-name"></span></span> <span id="loading-tech-steps"></span></p>
           </details>
         </div>
         <div class="conditions" id="conditions" aria-busy="true">
@@ -176,16 +176,38 @@
             <svg class="pause-action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m3 10 9-7 9 7v10h-6v-6H9v6H3z"/><path d="M7 10h10"/></svg>
             <span>Voltar à garagem</span>
           </button>
-          <div class="render-quality">
-            <label for="render-quality">Resolução da pista</label>
-            <select id="render-quality">
-              <option value="high">Alto · 100%</option>
-              <option value="balanced">Equilibrado · 80%</option>
-              <option value="performance">Desempenho · 65%</option>
-              <option value="auto">Automático · 65–100%</option>
-            </select>
-            <output id="render-scale" for="render-quality" hidden></output>
-          </div>
+          <details class="graphics-settings">
+            <summary>Motor Lab FX</summary>
+            <div class="render-quality">
+              <label for="render-quality">Qualidade gráfica</label>
+              <select id="render-quality">
+                <option value="auto">Automático · recomendado</option>
+                <option value="low">Baixo</option>
+                <option value="medium">Médio</option>
+                <option value="high">Alto</option>
+                <option value="ultra">Ultra</option>
+                <option value="off">FX desligado</option>
+              </select>
+              <label for="render-resolution">Resolução da pista</label>
+              <select id="render-resolution">
+                <option value="auto">Conforme a qualidade</option>
+                <option value="native">Nativa · 100%</option>
+                <option value="ultra-quality">85%</option>
+                <option value="balanced">80%</option>
+                <option value="quality">75%</option>
+                <option value="performance">65%</option>
+              </select>
+              <label for="render-target">Meta do modo automático</label>
+              <select id="render-target">
+                <option value="30">30 FPS</option>
+                <option value="60">60 FPS</option>
+                <option value="120">120 FPS</option>
+              </select>
+              <output id="render-scale" for="render-quality render-resolution"></output>
+              <p id="render-diagnostics" hidden></p>
+              <button id="render-reset" type="button">Restaurar padrão</button>
+            </div>
+          </details>
         </div>
         <p class="pause-hint"><kbd>Esc</kbd> para retomar</p>
         </div>

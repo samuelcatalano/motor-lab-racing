@@ -1,6 +1,5 @@
 import * as T from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { buildKart } from './kart-view.js';
 import { spawn } from './drive.js';
 import { cockpitFov, helmetLayer, makeCockpit } from './cockpit.js';
@@ -18,10 +17,12 @@ import { addRain, addWaterBeading, approach } from './weather-effects.js';
 import { addCollisionEffects } from './collision-effects.js';
 import { times } from './conditions.js';
 import { makeContactShadow } from './contact-shadow.js';
+import { createTrackGraphicsPipeline } from './track-graphics-pipeline.js';
+import { createFxPbrController } from './fx-materials.js';
 import {
-  abs, attribute, cameraPosition, clamp, dFdx, dFdy, dot, emissive, exp, float, floor, fract, fwidth,
-  length, materialColor, materialEmissive, materialNormal, materialRoughness, max, mix, mrt,
-  normalize, output, pass, positionLocal, pow, smoothstep, sin, texture, uniform, uv, vec2, vec3,
+  abs, attribute, cameraPosition, clamp, dFdx, dFdy, dot, exp, float, floor, fract, fwidth,
+  length, materialColor, materialEmissive, materialNormal, materialRoughness, max, mix,
+  normalize, positionLocal, pow, smoothstep, sin, texture, uniform, uv, vec2, vec3,
 } from 'three/tsl';
 
 const material = (color, roughness = .8, metalness = 0) =>
@@ -286,9 +287,13 @@ function tireBarriers(scene, track, tyres) {
     groups.hard.push([barrier.point, width / 2]);
     groups[Math.floor(i / 5) % 2 ? 'soft' : 'medium'].push([barrier.point, width * 1.5]);
   });
+  const baseline = new T.Group();
+  const culled = new T.Group();
+  culled.visible = false;
+  scene.add(baseline, culled);
   const obj = new T.Object3D();
-  for (const [name, placements] of Object.entries(groups)) {
-    const {geometry, material} = tyres[name];
+  function batch(parent, geometry, material, placements) {
+    if (!placements.length) return;
     const barriers = new T.InstancedMesh(geometry, material, placements.length);
     placements.forEach(([point, y], index) => {
       obj.position.set(point.x, y, point.z);
@@ -296,8 +301,26 @@ function tireBarriers(scene, track, tyres) {
       barriers.setMatrixAt(index, obj.matrix);
     });
     barriers.castShadow = barriers.receiveShadow = true;
-    scene.add(barriers);
+    parent.add(barriers);
   }
+  for (const [name, placements] of Object.entries(groups)) {
+    const {geometry, material} = tyres[name];
+    batch(baseline, geometry, material, placements);
+    // A track-wide instance batch intersects every camera and shadow frustum.
+    // Local batches reuse the exact model and let both passes reject whole sectors.
+    const cells = new Map();
+    for (const placement of placements) {
+      const [point] = placement;
+      const key = Math.floor(point.x / 24) + ',' + Math.floor(point.z / 24);
+      if (!cells.has(key)) cells.set(key, []);
+      cells.get(key).push(placement);
+    }
+    for (const cell of cells.values()) batch(culled, geometry, material, cell);
+  }
+  return enabled => {
+    baseline.visible = !enabled;
+    culled.visible = enabled;
+  };
 }
 
 // A strip in world coordinates keeps the photographed aggregate at a constant size.
@@ -314,7 +337,7 @@ function roadNoise(point) {
   return mix(a, b, smoothed.y);
 }
 
-export function roadMaterial(track, anisotropy, road, roadDetail, wetness, rainClock, reflections) {
+export function roadMaterial(track, anisotropy, road, roadDetail, wetness, rainClock, reflections, pbr) {
   const maps=road ?? surfaceMaps([62, 62, 60], track.seed + 2, 36, anisotropy);
   for (const map of Object.values(maps)) {
     map.wrapS = map.wrapT = T.RepeatWrapping;
@@ -419,6 +442,7 @@ export function roadMaterial(track, anisotropy, road, roadDetail, wetness, rainC
   );
   asphalt.normalNode = normalize(materialNormal.add(vec3(dFdx(ripple), dFdy(ripple), 0).mul(water).mul(.53)));
   asphalt.emissiveNode = materialEmissive.add(sheen);
+  pbr?.apply(asphalt, {surface:'asphalt', wetness:water});
   return asphalt;
 }
 
@@ -566,10 +590,10 @@ function gravelTraps(scene, track, anisotropy, wetness) {
   parts.forEach(geometry => geometry.dispose());
 }
 
-function circuit(scene, track, anisotropy, road, roadDetail, wetness, rainClock, reflections, barrierTyres) {
+function circuit(scene, track, anisotropy, road, roadDetail, wetness, rainClock, reflections, barrierTyres, pbr) {
   const half = track.width / 2;
   const asphalt = ribbon(scene, track,
-    roadMaterial(track, anisotropy, road, roadDetail, wetness, rainClock, reflections), -half, half, .008);
+    roadMaterial(track, anisotropy, road, roadDetail, wetness, rainClock, reflections, pbr), -half, half, .008);
   const lane = new Float32Array(asphalt.geometry.attributes.position.count);
   for (let i = 0; i < lane.length; i++) lane[i] = i % 2 ? 1 : -1;
   asphalt.geometry.setAttribute('lane', new T.BufferAttribute(lane,1));
@@ -662,7 +686,7 @@ function circuit(scene, track, anisotropy, road, roadDetail, wetness, rainClock,
   });
   posts.castShadow = rails.castShadow = rails.receiveShadow = true;
   scene.add(posts, rails);
-  tireBarriers(scene, track, barrierTyres);
+  const setBarrierBatches = tireBarriers(scene, track, barrierTyres);
 
   const gantry = new T.Group();
   const {point, tangent} = track.at(0);
@@ -694,11 +718,11 @@ function circuit(scene, track, anisotropy, road, roadDetail, wetness, rainClock,
 
   addPaddock(scene, track);
   addTracksideDetails(scene, track);
-  return asphalt.material;
+  return {asphalt:asphalt.material, setBarrierBatches};
 }
 
 export async function createTrackScene([{road, sky: panorama, forest, grass, roadDetail}, kartBody, renderer, barrierTyres], {
-  track, canvas, garage, initialHour, initialWet, initialRenderScale, onProgress, dispose, isDisposed, registerDisposal, compileScene,
+  track, canvas, garage, initialHour, initialWet, initialGraphics, onProgress, dispose, isDisposed, registerDisposal, compileScene,
 }) {
   garage?.setPanorama(panorama?.photo);
   onProgress({stage:'scene'});
@@ -706,12 +730,13 @@ export async function createTrackScene([{road, sky: panorama, forest, grass, roa
   await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   if (isDisposed()) return null;
   const scene = new T.Scene();
-  let scenePass, glowPass, renderPipeline, rain, detachResize;
+  let renderPipeline, rain, detachResize;
+  let pendingGpuSample;
   registerDisposal(() => {
+    pendingGpuSample?.(null);
+    pendingGpuSample = undefined;
     detachResize?.();
     renderPipeline?.dispose();
-    glowPass?.dispose();
-    scenePass?.dispose();
     rain?.dispose();
     const resources = new Set();
     if (scene.environment?.isTexture) resources.add(scene.environment);
@@ -726,35 +751,34 @@ export async function createTrackScene([{road, sky: panorama, forest, grass, roa
     });
     for (const resource of resources) resource.dispose();
   });
-  const lighting=addTrackLighting(scene,renderer,track,panorama);
+  let graphics = initialGraphics ?? {enabled:false, tier:'ultra', scale:1};
+  const pbr = createFxPbrController(graphics);
+  const lighting=addTrackLighting(scene,renderer,track,panorama,graphics);
   const wetness={value:0}, rainClock={value:0};
   const wetnessNode=uniform(0), rainClockNode=uniform(0);
   const anisotropy = Math.min(8, renderer.getMaxAnisotropy());
   terrain(scene, track, anisotropy, forest, grass, Boolean(panorama?.photo), wetnessNode);
   addValeLandmarks(scene, track);
-  const asphalt=circuit(scene,track,anisotropy,road,roadDetail,wetnessNode,rainClockNode,lighting.reflections,barrierTyres);
+  const {asphalt, setBarrierBatches}=circuit(scene,track,anisotropy,road,roadDetail,wetnessNode,rainClockNode,lighting.reflections,barrierTyres,pbr);
   const startGantry = addStartGantry(scene, track);
   const contact = makeContactShadow();
   scene.add(contact);
   const kartView = buildKart(scene, kartBody);
   const cockpit = makeCockpit(kartView);
   addWaterBeading(kartView.group,wetnessNode);
+  pbr.applyKart(kartView.group);
   rain=addRain(scene,track.seed);
   const collisionEffects=addCollisionEffects(scene);
   const tireTrail = addTireTrail(scene, track, kartView.rearWheels);
   const camera = new T.PerspectiveCamera(56, 1, .07, 1800);
-  scenePass = pass(scene, camera);
-  scenePass.setMRT(mrt({output, emissive}));
-  const sceneColor = scenePass.getTextureNode('output');
-  glowPass = bloom(scenePass.getTextureNode('emissive'), .14, .18, .22);
-  renderPipeline = new T.RenderPipeline(renderer, sceneColor.add(glowPass));
+  renderPipeline = createTrackGraphicsPipeline(renderer, scene, camera, graphics);
   let pipelineWarmed = false;
   const eye = new T.Vector3(), target = new T.Vector3(), look = new T.Vector3();
   const lastKartPosition = new T.Vector3(), kartMovement = new T.Vector3();
-  let renderScale = initialRenderScale;
+  setBarrierBatches?.(graphics.enabled);
   function resize() {
-    const {clientWidth, clientHeight} = canvas;
-    renderer.setDrawingBufferSize(clientWidth, clientHeight, Math.min(window.devicePixelRatio, 1.75) * renderScale);
+    const clientWidth = Math.max(1, canvas.clientWidth), clientHeight = Math.max(1, canvas.clientHeight);
+    renderPipeline.resize(clientWidth, clientHeight, window.devicePixelRatio);
     camera.aspect = clientWidth / Math.max(1, clientHeight);
     camera.updateProjectionMatrix();
   }
@@ -806,7 +830,20 @@ export async function createTrackScene([{road, sky: panorama, forest, grass, roa
       culled.forEach(object => { object.frustumCulled = true; });
     }
     if (!isDisposed() && !pipelineWarmed) {
-      renderPipeline.render();
+      const device = renderer.backend.isWebGPUBackend ? renderer.backend.device : null;
+      if (device) {
+        // WebGPU can report an invalid pipeline asynchronously, even when render() returns.
+        device.pushErrorScope('validation');
+        let validationError;
+        try {
+          renderPipeline.render();
+        } finally {
+          validationError = await device.popErrorScope();
+        }
+        if (validationError) throw new Error('O primeiro quadro WebGPU falhou na validação.', {cause:validationError});
+      } else {
+        renderPipeline.render();
+      }
       pipelineWarmed = true;
     }
   }
@@ -892,10 +929,30 @@ export async function createTrackScene([{road, sky: panorama, forest, grass, roa
     startGantry.update(dt);
   }
   return {
-    setRenderScale(scale) {
-      if (scale === renderScale) return;
-      renderScale = scale;
-      resize();
+    setGraphics(next) {
+      if (graphics === next) return;
+      graphics = next;
+      setBarrierBatches?.(graphics.enabled);
+      lighting.setGraphics(graphics);
+      pbr.setGraphics(graphics);
+      renderPipeline.setGraphics(graphics);
+    },
+    graphicsMetrics() {
+      const info = renderer.info.render;
+      return {
+        path:renderPipeline.path,
+        msaaSamples:renderPipeline.msaaSamples,
+        internal:[renderPipeline.internalWidth, renderPipeline.internalHeight],
+        presentation:[canvas.clientWidth, canvas.clientHeight],
+        canvas:[canvas.width, canvas.height],
+        drawCalls:info.drawCalls,
+        triangles:info.triangles,
+      };
+    },
+    measureGpu() {
+      if (!import.meta.env.DEV || !renderer.backend.isWebGPUBackend ||
+          !renderer.hasFeature('timestamp-query') || pendingGpuSample) return null;
+      return new Promise(resolve => { pendingGpuSample = resolve; });
     },
     // Interpola até a nova condição (~1,1 s); snap aplica direto, sem transição visível.
     setConditions(hour,wet,snap=false){
@@ -935,7 +992,23 @@ export async function createTrackScene([{road, sky: panorama, forest, grass, roa
         foreign = false;
       }
       updateView(kart, dt, mode, snap, lapTime, bestLap, photo);
-      renderPipeline.render();
+      if (import.meta.env.DEV && pendingGpuSample) {
+        const resolve = pendingGpuSample;
+        pendingGpuSample = undefined;
+        const trackTimestamp = renderer.backend.trackTimestamp;
+        renderer.backend.trackTimestamp = true;
+        try {
+          renderPipeline.render();
+          renderer.resolveTimestampsAsync().then(resolve, () => resolve(null));
+        } catch (error) {
+          resolve(null);
+          throw error;
+        } finally {
+          renderer.backend.trackTimestamp = trackTimestamp;
+        }
+      } else {
+        renderPipeline.render();
+      }
     },
     // Libera tudo que createWorld criou, para trocar de traçado sem recarregar a página.
     dispose,

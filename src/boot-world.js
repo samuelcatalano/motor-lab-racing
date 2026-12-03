@@ -4,12 +4,12 @@ import { loadTrackFinishes } from './track-finishes.js';
 import { loadBarrierTyres } from './barrier-tyres.js';
 import { createGaragePreview } from './garage-view.js';
 import { loadWorkshopProps } from './workshop-props.js';
-import { createWebGpuRenderer } from './webgpu-renderer.js';
+import { createAdaptiveRenderer } from './adaptive-renderer.js';
 import { makeContactShadow } from './contact-shadow.js';
 
 export async function createWorld(canvas, track, {
   onProgress = () => {}, garageCanvas, onGarageReady = () => {},
-  initialHour = 'day', initialWet = false, initialRenderScale = 1, onDeviceLost,
+  initialHour = 'day', initialWet = false, initialGraphics, backend, onDeviceLost,
 } = {}) {
   const manager = new T.LoadingManager();
   let loadingAssets = true;
@@ -36,12 +36,12 @@ export async function createWorld(canvas, track, {
   let rejectIfLost;
   const deviceLost = new Promise((_resolve, reject) => { rejectIfLost = reject; });
   onProgress({stage:'renderer'});
-  const rendererPromise = createWebGpuRenderer(canvas, {onDeviceLost: info => {
+  const rendererPromise = createAdaptiveRenderer(canvas, {backend, onDeviceLost: info => {
     if (disposed) return;
     rejectIfLost(new Error(info.message));
     onDeviceLost?.(info);
   }}).then(renderer => {
-    onProgress({stage:'webgpu-ready'});
+    onProgress({stage:'renderer-ready', ...renderer.motorLabCapabilities});
     return renderer;
   });
   const kartBodyPromise = loadKartBody(manager, onProgress).then(kartBody => {
@@ -60,7 +60,7 @@ export async function createWorld(canvas, track, {
       renderer.toneMappingExposure = 1.06;
       if (!garageCanvas || !loadingAssets) return;
       try {
-        garage = createGaragePreview(renderer, garageCanvas, garageBody, makeContactShadow(), initialHour, initialWet, workshopProps);
+        garage = createGaragePreview(renderer, garageCanvas, garageBody, makeContactShadow(), initialHour, initialWet, workshopProps, initialGraphics);
         garage.render(performance.now());
         onGarageReady(garage);
       } catch (error) {
@@ -77,8 +77,8 @@ export async function createWorld(canvas, track, {
     const [assets, sceneModule] = await Promise.race([Promise.all([sceneAssets, trackScene]), deviceLost]);
     loadingAssets = false;
     if (disposed) return null;
-    return await Promise.race([deviceLost, sceneModule.createTrackScene(assets, {
-      track, canvas, garage, initialHour, initialWet, initialRenderScale, onProgress, dispose,
+    const world = await Promise.race([deviceLost, sceneModule.createTrackScene(assets, {
+      track, canvas, garage, initialHour, initialWet, initialGraphics, onProgress, dispose,
       isDisposed: () => disposed,
       registerDisposal: callback => { disposeTrack = callback; },
       compileScene: async (...args) => {
@@ -91,6 +91,8 @@ export async function createWorld(canvas, track, {
         }
       },
     })]);
+    if (world) world.capabilities = assets[2].motorLabCapabilities;
+    return world;
   } catch (error) {
     dispose();
     throw error;
