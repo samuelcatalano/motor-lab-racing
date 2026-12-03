@@ -2,7 +2,7 @@ import * as T from 'three/webgpu';
 import {
   attribute, dFdx, dFdy, dot, float, floor, fract, length, materialColor,
   materialNormal, materialRoughness, max, mix, normalize, positionLocal, positionView,
-  sin, smoothstep, uniform, vec2, vec3,
+  sin, smoothstep, uniform, uv, vec2, vec3,
 } from 'three/tsl';
 import { random } from './surfaces.js';
 import { fadeSeconds } from './track-lighting.js';
@@ -14,6 +14,7 @@ export function approach(value,target,step) {
 
 export function addRain(scene, trackSeed) {
   const rng=random(trackSeed+747);
+  const sprayRng=random(trackSeed+748);
   const rainAmount=uniform(0), nightBrightness=uniform(1);
   const layers=[
     {amount:1120,extent:30,ceiling:15,color:0xa3c2d4,length:[.24,.44],range:[.48,2.2,15,38],opacity:.58},
@@ -47,6 +48,93 @@ export function addRain(scene, trackSeed) {
     scene.add(rain);
     return {...config,drops,positions,rain,x:undefined,z:undefined};
   });
+  const sprayParticles=Array.from({length:84},()=>({
+    x:0,y:0,z:0,vx:0,vy:0,vz:0,age:1,life:.4,size:0,quaternion:new T.Quaternion(),
+  }));
+  const sprayGeometry=new T.PlaneGeometry(1,1);
+  const sprayMaterial=new T.MeshBasicNodeMaterial({
+    color:0xa7bec8,transparent:true,depthWrite:false,toneMapped:false,
+  });
+  const sprayUv=uv().sub(.5);
+  sprayMaterial.opacityNode=float(.32).mul(float(1).sub(
+    smoothstep(.08,.49,length(sprayUv.mul(vec2(1,1.4)))),
+  ));
+  const sprayMesh=new T.InstancedMesh(sprayGeometry,sprayMaterial,sprayParticles.length);
+  sprayMesh.frustumCulled=false;
+  sprayMesh.renderOrder=5;
+  sprayMesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  const sprayTransform=new T.Object3D();
+  sprayTransform.scale.set(0,0,0);
+  sprayTransform.updateMatrix();
+  for(let i=0;i<sprayParticles.length;i++) sprayMesh.setMatrixAt(i,sprayTransform.matrix);
+  sprayMesh.instanceMatrix.needsUpdate=true;
+  sprayMesh.visible=false;
+  scene.add(sprayMesh);
+  const sprayNormal=new T.Vector3(0,0,1), sprayBack=new T.Vector3(), sprayRotation=new T.Quaternion();
+  let sprayCarry=0,sprayCursor=0,sprayLive=0;
+  function updateSpray(kart,dt){
+    const level=Math.min(T.MathUtils.clamp(kart.spray??0,0,1),rainAmount.value);
+    if(level>.005){
+      sprayCarry=Math.min(12,sprayCarry+level*82*dt);
+      const angle=kart.angle??0;
+      const forwardX=Math.cos(angle),forwardZ=Math.sin(angle);
+      const sideX=Math.sin(angle),sideZ=-Math.cos(angle);
+      const speed=Math.hypot(kart.vx??0,kart.vz??0);
+      const travelX=speed>.35?(kart.vx??0)/speed:forwardX;
+      const travelZ=speed>.35?(kart.vz??0)/speed:forwardZ;
+      sprayBack.set(-travelX,0,-travelZ).normalize();
+      sprayRotation.setFromUnitVectors(sprayNormal,sprayBack);
+      while(sprayCarry>=1){
+        const particle=sprayParticles[sprayCursor];
+        const wheel=sprayCursor%2?1:-1;
+        const ejection=.32+sprayRng()*1.05;
+        const lateral=wheel*(.16+sprayRng()*.62)+(sprayRng()-.5)*.28;
+        particle.x=kart.x-forwardX*.43+sideX*wheel*.34;
+        particle.y=.12+sprayRng()*.07;
+        particle.z=kart.z-forwardZ*.43+sideZ*wheel*.34;
+        particle.vx=(kart.vx??0)*.68-travelX*ejection+sideX*lateral;
+        particle.vy=.35+sprayRng()*1.35;
+        particle.vz=(kart.vz??0)*.68-travelZ*ejection+sideZ*lateral;
+        particle.age=0;
+        particle.life=.27+sprayRng()*.23;
+        particle.size=.035+sprayRng()*.055;
+        particle.quaternion.copy(sprayRotation);
+        sprayCursor=(sprayCursor+1)%sprayParticles.length;
+        sprayCarry-=1;
+      }
+    }else{
+      sprayCarry=0;
+    }
+    if(level<=.005&&sprayLive===0) return;
+    sprayLive=0;
+    for(let i=0;i<sprayParticles.length;i++){
+      const particle=sprayParticles[i];
+      if(particle.age>=particle.life){
+        sprayTransform.position.set(0,0,0);
+        sprayTransform.scale.set(0,0,0);
+      }else{
+        particle.age+=dt;
+        particle.x+=particle.vx*dt;
+        particle.y+=particle.vy*dt;
+        particle.z+=particle.vz*dt;
+        particle.vy-=3.8*dt;
+        if(particle.age>=particle.life){
+          sprayTransform.position.set(0,0,0);
+          sprayTransform.scale.set(0,0,0);
+        }else{
+          const fade=Math.max(0,Math.min(1,particle.age/.055,(particle.life-particle.age)/.13));
+          sprayTransform.position.set(particle.x,particle.y,particle.z);
+          sprayTransform.quaternion.copy(particle.quaternion);
+          sprayTransform.scale.set(particle.size*1.9*fade,particle.size*1.65*fade,1);
+          sprayLive++;
+        }
+      }
+      sprayTransform.updateMatrix();
+      sprayMesh.setMatrixAt(i,sprayTransform.matrix);
+    }
+    sprayMesh.visible=sprayLive>0;
+    if(sprayLive>0) sprayMesh.instanceMatrix.needsUpdate=true;
+  }
   const wrap=(value,extent)=>value < -extent ? value+extent*2 : value > extent ? value-extent*2 : value;
   let target=0,brightness=.98,seconds=1;
   return {
@@ -59,6 +147,11 @@ export function addRain(scene, trackSeed) {
       for(const layer of layers) layer.rain.visible=rainAmount.value>0 || target>0;
     },
     get fading(){ return rainAmount.value!==target || nightBrightness.value!==brightness; },
+    prepareCompile(){
+      const wasVisible=sprayMesh.visible;
+      sprayMesh.visible=true;
+      return ()=>{sprayMesh.visible=wasVisible;};
+    },
     // Intensidade de 0 a 1 em ritmo constante, partindo do valor atual; some só quando chega a zero.
     fade(dt){
       const step=dt/seconds;
@@ -67,6 +160,7 @@ export function addRain(scene, trackSeed) {
       for(const layer of layers) layer.rain.visible=rainAmount.value>0 || target>0;
     },
     update(kart,dt){
+      updateSpray(kart,dt);
       for(const layer of layers){
         if(!layer.rain.visible){layer.x=undefined;layer.z=undefined;continue;}
         const dx=T.MathUtils.clamp(kart.x-(layer.x??kart.x),-layer.extent,layer.extent);
@@ -82,6 +176,17 @@ export function addRain(scene, trackSeed) {
           layer.positions.setXYZ(j+1,kart.x+drop.x-.14*drop.length,drop.y+drop.length,kart.z+drop.z+.055*drop.length);
         }
         layer.positions.needsUpdate=true;
+      }
+    },
+    dispose(){
+      scene.remove(sprayMesh);
+      sprayMesh.dispose();
+      sprayGeometry.dispose();
+      sprayMaterial.dispose();
+      for(const layer of layers){
+        scene.remove(layer.rain);
+        layer.rain.geometry.dispose();
+        layer.rain.material.dispose();
       }
     },
   };

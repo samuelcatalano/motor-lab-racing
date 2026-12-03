@@ -186,8 +186,8 @@ function buildWorkshop(scene, renderer) {
   const concrete = surfaceMaps([78, 84, 91], 17, 40, anisotropy);
   concrete.map.repeat.set(8, 8);
   concrete.bumpMap.repeat.copy(concrete.map.repeat);
-  const floor = standard(0xffffff, .73, .08);
-  Object.assign(floor, concrete, {bumpScale:.008});
+  const floor = standard(0xe0e3e6, .84);
+  Object.assign(floor, concrete, {bumpScale:.005});
   box(floor, 0, -.12, portalZ + bayDepth / 2, floorWidth, .24, bayDepth);
   const lanePaint = new T.Mesh(
     new T.PlaneGeometry(floorWidth, bayDepth),
@@ -745,9 +745,9 @@ export function createGaragePreview(renderer, canvas, kartBody, contact, initial
   if (workshopProps) scene.add(workshopProps);
   const exterior = buildApron(scene);
   const dust = buildDust(scene);
-  const key = new T.SpotLight(0xfff0dc, 143, 16, .74, .62, 2);
+  const key = new T.SpotLight(0xfff0dc, 143, 16, .66, .62, 2);
   key.position.set(1.55, 3.22, 2.58);
-  key.target.position.set(0, .15, -.05);
+  key.target.position.set(0, .34, -.05);
   key.castShadow = true;
   key.shadow.mapSize.set(1024, 1024);
   key.shadow.normalBias = .022;
@@ -760,7 +760,7 @@ export function createGaragePreview(renderer, canvas, kartBody, contact, initial
   benchLight.position.set(-3.35, 3.04, -.91);
   benchLight.target.position.set(-3.36, 1.4, -3.2);
   // Contraluz atrás do kart: separa o azul do kart da parede azul-marinho.
-  const back = new T.SpotLight(0xdde7ff, 34, 9, .55, .7, 2);
+  const back = new T.SpotLight(0xdde7ff, 40, 9, .55, .7, 2);
   back.position.set(.2, 2.3, -2.4);
   back.target.position.set(0, .6, .4);
   scene.add(key, key.target, bounce, rim, benchLight, benchLight.target, back, back.target);
@@ -807,12 +807,13 @@ export function createGaragePreview(renderer, canvas, kartBody, contact, initial
   const duskOf = value => Math.max(0, 1 - Math.abs(value - 1));
   let fromPhase = phase, fromWet = wetness, fade = 1, dusk = duskOf(phase), fromDusk = dusk;
   let width = 0, height = 0, lastFrame = 0, clock = 0;
-  let disposed = false, dirty = true, compiled = false, previousMotion = motion.matches;
+  let disposed = false, dirty = true, compiled = false, pendingCompile, previousMotion = motion.matches;
   // dolly: aproxima (target 1) ou afasta (target 0) a câmera do kart. reveal: plano de abertura; começa
   // visível sob o carregamento e só corre quando startReveal() é chamado (cena pronta), sem salto.
   let dolly = null;
   let reveal = {t: 0, duration: 2.4, running: false, resolve: () => {}};
   return {
+    get pendingCompile() { return pendingCompile; },
     setPanorama(map) {
       if (disposed) return;
       exterior.usePanorama(map);
@@ -888,7 +889,7 @@ export function createGaragePreview(renderer, canvas, kartBody, contact, initial
       rim.intensity = light.outside * .74 + light.night * .47;
       key.color.copy(warmKey).lerp(nightKey, light.night);
       // À noite a luz principal e o ambiente diminuem; as calhas iluminam a oficina.
-      key.intensity = 153 - light.night * 35;
+      key.intensity = 144 - light.night * 27;
       bounce.intensity = .75 - .55 * light.night;
       scene.environmentIntensity = .81 - light.night * .56;
       for (const lamp of ceilingLights) lamp.intensity = 24 * light.night;
@@ -944,7 +945,9 @@ export function createGaragePreview(renderer, canvas, kartBody, contact, initial
           compiled = true;
           const hidden = [];
           scene.traverse(node => { if (!node.visible) { hidden.push(node); node.visible = true; } });
-          renderer.compileAsync(scene, camera).catch(error => console.warn('Pré-compilação da garagem falhou', error));
+          pendingCompile = renderer.compileAsync(scene, camera)
+            .catch(error => console.warn('Pré-compilação da garagem falhou', error))
+            .finally(() => { pendingCompile = null; });
           for (const node of hidden) node.visible = false;
         }
       } finally {

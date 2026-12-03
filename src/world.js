@@ -1,26 +1,23 @@
 import * as T from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
-import { buildKart, loadGarageKartBody, loadKartBody } from './kart-view.js';
+import { buildKart } from './kart-view.js';
 import { spawn } from './drive.js';
 import { cockpitFov, helmetLayer, makeCockpit } from './cockpit.js';
 import { random, surfaceMaps } from './surfaces.js';
 import { gravelOuterOffset } from './track-surfaces.js';
-import { loadTrackFinishes, gridMarkings } from './track-finishes.js';
+import { gridMarkings } from './track-finishes.js';
 import { addWoodland } from './woodland.js';
 import { addValeLandmarks, valeLandmarkClearings, inValeLandmarkClearing } from './vale-landmarks.js';
 import { addPaddock } from './paddock-view.js';
 import { addTireTrail } from './tire-trail.js';
 import { addTracksideDetails } from './trackside-view.js';
 import { addStartGantry } from './start-gantry.js';
-import { loadBarrierTyres } from './barrier-tyres.js';
 import { addTrackLighting, fadeSeconds } from './track-lighting.js';
 import { addRain, addWaterBeading, approach } from './weather-effects.js';
 import { addCollisionEffects } from './collision-effects.js';
 import { times } from './conditions.js';
-import { createGaragePreview } from './garage-view.js';
-import { loadWorkshopProps } from './workshop-props.js';
-import { createWebGpuRenderer } from './webgpu-renderer.js';
+import { makeContactShadow } from './contact-shadow.js';
 import {
   abs, attribute, cameraPosition, clamp, dFdx, dFdy, dot, emissive, exp, float, floor, fract, fwidth,
   length, materialColor, materialEmissive, materialNormal, materialRoughness, max, mix, mrt,
@@ -248,26 +245,33 @@ function addVerge(scene, track, rng, wetness) {
   const bladeMaterial = wetSurface(new T.MeshStandardNodeMaterial({
     color:0xffffff, side:T.DoubleSide, roughness:1,
   }), wetness, vec3(.76,.82,.82), .24, .9, .5);
-  const verge = new T.InstancedMesh(grassBlades, bladeMaterial, 4800);
-  for (let i = 0; i < verge.count; i++) {
+  const limit = 4800;
+  const verge = new T.InstancedMesh(grassBlades, bladeMaterial, limit);
+  const bladeColor = new T.Color();
+  let count = 0;
+  for (let i = 0; i < limit; i++) {
     const offset = (track.width / 2 + .61 + rng() ** 1.5 * 5) * (i % 2 ? -1 : 1);
     const progress = rng();
     const {point} = track.at(progress, offset);
-    obj.position.copy(point);
-    obj.rotation.y = rng() * Math.PI * 2;
-    // A vegetação ocupa apenas posições classificadas como grama pelo campo compartilhado.
-    const isGrass = track.surfaces.classify(progress, offset) === 'grass';
+    const yaw = rng() * Math.PI * 2;
     const runoffDepth = T.MathUtils.clamp((Math.abs(offset) - track.width / 2 - .61) / 5, 0, 1);
-    const bladeScale = (.24 + rng() * .52) * (.86 + runoffDepth * .14);
-    obj.scale.setScalar(isGrass ? bladeScale : 0);
+    const patch = .5 + .5 * Math.sin(point.x * .35 + point.z * .14) * Math.cos(point.z * .28 - point.x * .19);
+    const bladeScale = (.27 + rng() * .45) * (.75 + patch * .55 + runoffDepth * .14);
+    bladeColor.setHSL(
+      .184 + rng() * .04 + patch * .037,
+      .28 + rng() * .16,
+      .135 + rng() * .10 + patch * .036,
+    );
+    if (track.surfaces.classify(progress, offset) !== 'grass') continue;
+    obj.position.copy(point);
+    obj.rotation.y = yaw;
+    obj.scale.set(bladeScale, bladeScale * (.85 + patch * .63), bladeScale);
     obj.updateMatrix();
-    verge.setMatrixAt(i, obj.matrix);
-    verge.setColorAt(i, new T.Color().setHSL(
-      .22 + rng() * .045 + runoffDepth * .012,
-      .25 + rng() * .18,
-      .14 + rng() * .10 + runoffDepth * .018,
-    ));
+    verge.setMatrixAt(count, obj.matrix);
+    verge.setColorAt(count, bladeColor);
+    count++;
   }
+  verge.count = count;
   verge.receiveShadow = true;
   scene.add(verge);
 }
@@ -322,7 +326,7 @@ export function roadMaterial(track, anisotropy, road, roadDetail, wetness, rainC
     map.anisotropy = anisotropy;
   }
   const asphalt = new T.MeshStandardNodeMaterial({
-    ...maps, bumpScale:.09, color: 0xe4e9f1, roughness: .94,
+    ...maps, bumpScale:.09, color: 0xb8bcb9, roughness: .94,
     normalScale: new T.Vector2(.74, .74), envMapIntensity: .43,
   });
   const uvRoad = uv();
@@ -693,90 +697,35 @@ function circuit(scene, track, anisotropy, road, roadDetail, wetness, rainClock,
   return asphalt.material;
 }
 
-function makeContactShadow() {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 64;
-  const ctx = canvas.getContext('2d');
-  const gradient = ctx.createRadialGradient(32, 32, 3, 32, 32, 31);
-  gradient.addColorStop(0, 'rgba(15, 18, 14, 0.64)');
-  gradient.addColorStop(.57, 'rgba(15, 18, 14, 0.31)');
-  gradient.addColorStop(1, 'rgba(15, 18, 14, 0)');
-  ctx.fillStyle = gradient;
-  ctx.fillRect(0, 0, 64, 64);
-  for (const x of [15, 49]) for (const y of [19, 45]) {
-    ctx.save();
-    ctx.translate(x,y);
-    ctx.scale(.65,.48);
-    const wheelContact = ctx.createRadialGradient(0,0,1,0,0,11);
-    wheelContact.addColorStop(0,'rgba(10, 12, 10, .42)');
-    wheelContact.addColorStop(1,'rgba(10, 12, 10, 0)');
-    ctx.fillStyle = wheelContact;
-    ctx.fillRect(-11,-11,22,22);
-    ctx.restore();
-  }
-  const texture = new T.CanvasTexture(canvas);
-  texture.colorSpace = T.SRGBColorSpace;
-  const mesh = new T.Mesh(new T.PlaneGeometry(2.02, 2.78),
-    new T.MeshBasicMaterial({map: texture, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1}));
-  mesh.rotation.order = 'YXZ';
-  mesh.rotation.x = -Math.PI / 2;
-  return mesh;
-}
-
-export async function createWorld(canvas, track, {
-  onProgress = () => {}, garageCanvas, onGarageReady = () => {},
-  initialHour = 'day', initialWet = false,
-} = {}) {
-  const manager = new T.LoadingManager();
-  let loadingAssets = true;
-  const assetProgress = (_url, loaded, total) => {
-    if (loadingAssets) onProgress({stage:'assets', loaded, total});
-  };
-  manager.onStart = manager.onProgress = assetProgress;
-  onProgress({stage:'renderer'});
-  const rendererPromise = createWebGpuRenderer(canvas).then(renderer => {
-    onProgress({stage:'webgpu-ready'});
-    return renderer;
-  });
-  const kartBodyPromise = loadKartBody(manager, onProgress).then(kartBody => {
-    onProgress({stage:'models-ready'});
-    return kartBody;
-  });
-  const sceneAssets = Promise.all([loadTrackFinishes(manager), kartBodyPromise, rendererPromise, loadBarrierTyres(manager)]);
-  const garageManager = new T.LoadingManager();
-  const garageBodyPromise = garageCanvas ? Promise.all([loadGarageKartBody(garageManager), loadWorkshopProps(garageManager)]) : Promise.resolve([null, null]);
-  let garage;
-  try {
-    const garageReady = Promise.all([rendererPromise, garageBodyPromise]).then(([renderer, [garageBody, workshopProps]]) => {
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
-      renderer.shadowMap.enabled = true;
-      renderer.shadowMap.type = T.PCFShadowMap;
-      renderer.toneMapping = T.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.06;
-      if (!garageCanvas || !loadingAssets) return;
-      try {
-        garage = createGaragePreview(renderer, garageCanvas, garageBody, makeContactShadow(), initialHour, initialWet, workshopProps);
-        garage.render(performance.now());
-        onGarageReady(garage);
-      } catch (error) {
-        garage?.dispose();
-        garage = undefined;
-        console.warn('Não foi possível exibir a garagem', error);
-      }
-    });
-    await Promise.all([sceneAssets, garageReady]);
-  } catch (error) {
-    garage?.dispose();
-    throw error;
-  } finally {
-    loadingAssets = false;
-  }
-  const [{road, sky: panorama, forest, grass, roadDetail}, kartBody, renderer, barrierTyres] = await sceneAssets;
+export async function createTrackScene([{road, sky: panorama, forest, grass, roadDetail}, kartBody, renderer, barrierTyres], {
+  track, canvas, garage, initialHour, initialWet, initialRenderScale, onProgress, dispose, isDisposed, registerDisposal, compileScene,
+}) {
   garage?.setPanorama(panorama?.photo);
   onProgress({stage:'scene'});
   // Give the scene stage a paint before synchronous geometry construction.
   await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  if (isDisposed()) return null;
   const scene = new T.Scene();
+  let scenePass, glowPass, renderPipeline, rain, detachResize;
+  registerDisposal(() => {
+    detachResize?.();
+    renderPipeline?.dispose();
+    glowPass?.dispose();
+    scenePass?.dispose();
+    rain?.dispose();
+    const resources = new Set();
+    if (scene.environment?.isTexture) resources.add(scene.environment);
+    scene.traverse(object => {
+      if (object.geometry) resources.add(object.geometry);
+      if (object.shadow) resources.add(object.shadow);
+      if (object.isInstancedMesh) resources.add(object);
+      for (const material of [].concat(object.material ?? [])) {
+        for (const value of Object.values(material)) if (value?.isTexture) resources.add(value);
+        resources.add(material);
+      }
+    });
+    for (const resource of resources) resource.dispose();
+  });
   const lighting=addTrackLighting(scene,renderer,track,panorama);
   const wetness={value:0}, rainClock={value:0};
   const wetnessNode=uniform(0), rainClockNode=uniform(0);
@@ -790,25 +739,27 @@ export async function createWorld(canvas, track, {
   const kartView = buildKart(scene, kartBody);
   const cockpit = makeCockpit(kartView);
   addWaterBeading(kartView.group,wetnessNode);
-  const rain=addRain(scene,track.seed);
+  rain=addRain(scene,track.seed);
   const collisionEffects=addCollisionEffects(scene);
   const tireTrail = addTireTrail(scene, track, kartView.rearWheels);
   const camera = new T.PerspectiveCamera(56, 1, .07, 1800);
-  const scenePass = pass(scene, camera);
+  scenePass = pass(scene, camera);
   scenePass.setMRT(mrt({output, emissive}));
   const sceneColor = scenePass.getTextureNode('output');
-  const glowPass = bloom(scenePass.getTextureNode('emissive'), .14, .18, .22);
-  const renderPipeline = new T.RenderPipeline(renderer, sceneColor.add(glowPass));
+  glowPass = bloom(scenePass.getTextureNode('emissive'), .14, .18, .22);
+  renderPipeline = new T.RenderPipeline(renderer, sceneColor.add(glowPass));
   let pipelineWarmed = false;
   const eye = new T.Vector3(), target = new T.Vector3(), look = new T.Vector3();
   const lastKartPosition = new T.Vector3(), kartMovement = new T.Vector3();
+  let renderScale = initialRenderScale;
   function resize() {
     const {clientWidth, clientHeight} = canvas;
-    renderer.setSize(clientWidth, clientHeight, false);
+    renderer.setDrawingBufferSize(clientWidth, clientHeight, Math.min(window.devicePixelRatio, 1.75) * renderScale);
     camera.aspect = clientWidth / Math.max(1, clientHeight);
     camera.updateProjectionMatrix();
   }
   window.addEventListener('resize', resize);
+  detachResize = () => window.removeEventListener('resize', resize);
   resize();
   const view = {kart:spawn(track), mode:0, lapTime:'—', bestLap:'—'};
   // Umidade só visual: o valor exibido anda até o alvo a cada quadro (a física usa wet direto, em main.js).
@@ -844,20 +795,22 @@ export async function createWorld(canvas, track, {
     scene.traverse(object => {
       if (object.frustumCulled) { culled.push(object); object.frustumCulled = false; }
     });
+    const restoreSpray = pipelineWarmed ? null : rain.prepareCompile();
     try {
-      await renderer.compileAsync(scene, camera, null, ({loaded, total}) => {
-        if (active) onProgress({stage:'pipelines', progress:loaded, total});
+      await compileScene(scene, camera, null, ({loaded, total}) => {
+        if (active && !isDisposed()) onProgress({stage:'pipelines', progress:loaded, total});
       });
     } finally {
       active = false;
+      restoreSpray?.();
       culled.forEach(object => { object.frustumCulled = true; });
     }
-    if (!pipelineWarmed) {
+    if (!isDisposed() && !pipelineWarmed) {
       renderPipeline.render();
       pipelineWarmed = true;
     }
   }
-  function updateView(kart, dt, mode, snap, lapTime, bestLap) {
+  function updateView(kart, dt, mode, snap, lapTime, bestLap, photo) {
     view.kart = kart;
     view.mode = mode;
     view.lapTime = lapTime;
@@ -869,15 +822,25 @@ export async function createWorld(canvas, track, {
     // Pull back as the viewport narrows so the rear wheels stay in frame.
     const narrow = 1 - T.MathUtils.smoothstep(camera.aspect, .58, 1.28);
     const frontView = mode === 3;
-    const firstPerson = mode === 2;
-    const fov = firstPerson ? cockpitFov + narrow * 8 + Math.min(Math.abs(kart.speed) / 20, 1) * 2 : 56;
+    const firstPerson = !photo && mode === 2;
+    const fov = photo ? 44 : firstPerson ? cockpitFov + narrow * 8 + Math.min(Math.abs(kart.speed) / 20, 1) * 2 : 56;
     if (camera.fov !== fov) {
       camera.fov = fov;
       camera.near = firstPerson ? .028 : .07;
       camera.updateProjectionMatrix();
     }
     cockpit.show(firstPerson, kart.speed, lapTime, bestLap);
-    if (frontView) {
+    if (photo) {
+      const azimuth = kart.angle + Math.PI + photo.orbit;
+      const horizontal = Math.cos(photo.height) * photo.distance;
+      camera.layers.enable(helmetLayer);
+      look.set(kart.x, .47, kart.z);
+      camera.position.set(
+        kart.x + Math.cos(azimuth) * horizontal,
+        look.y + Math.sin(photo.height) * photo.distance,
+        kart.z + Math.sin(azimuth) * horizontal,
+      );
+    } else if (frontView) {
       camera.layers.enable(helmetLayer);
       const x = Math.cos(kart.angle), z = Math.sin(kart.angle);
       eye.set(kart.x + x * (4.2 + narrow * 1.25), 1.9 + narrow * .16, kart.z + z * (4.2 + narrow * 1.25));
@@ -910,7 +873,7 @@ export async function createWorld(canvas, track, {
     }
     lastKartPosition.set(kart.x, 0, kart.z);
     const impact = kart.impact ?? 0;
-    if (impact > .001) {
+    if (!photo && impact > .001) {
       const sideX = -Math.sin(kart.angle) * (kart.impactSide || 1);
       const sideZ = Math.cos(kart.angle) * (kart.impactSide || 1);
       camera.position.x += sideX * impact * .055;
@@ -929,6 +892,11 @@ export async function createWorld(canvas, track, {
     startGantry.update(dt);
   }
   return {
+    setRenderScale(scale) {
+      if (scale === renderScale) return;
+      renderScale = scale;
+      resize();
+    },
     // Interpola até a nova condição (~1,1 s); snap aplica direto, sem transição visível.
     setConditions(hour,wet,snap=false){
       desired={hour,wet};
@@ -956,32 +924,20 @@ export async function createWorld(canvas, track, {
           await compile(view);
         }
       } finally {
-        if (foreign) applyConditions(desired.hour, desired.wet, true);
+        if (!isDisposed() && foreign) applyConditions(desired.hour, desired.wet, true);
         foreign = false;
       }
     },
-    render(kart, dt, mode, snap = false, lapTime = '—', bestLap = '—') {
+    render(kart, dt, mode, snap = false, lapTime = '—', bestLap = '—', photo = null) {
       // Nunca desenha a combinação da pré-carga: volta à condição pedida antes do quadro.
       if (foreign) {
         applyConditions(desired.hour, desired.wet, true);
         foreign = false;
       }
-      updateView(kart, dt, mode, snap, lapTime, bestLap);
+      updateView(kart, dt, mode, snap, lapTime, bestLap, photo);
       renderPipeline.render();
     },
     // Libera tudo que createWorld criou, para trocar de traçado sem recarregar a página.
-    dispose() {
-      window.removeEventListener('resize', resize);
-      garage?.dispose();
-      garage = undefined;
-      scene.traverse(object => {
-        object.geometry?.dispose();
-        for (const material of [].concat(object.material ?? [])) {
-          for (const value of Object.values(material)) if (value?.isTexture) value.dispose();
-          material.dispose();
-        }
-      });
-      renderer.dispose();
-    },
+    dispose,
   };
 }

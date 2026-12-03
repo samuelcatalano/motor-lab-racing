@@ -63,3 +63,32 @@ test('returns the renderer after a WebGPU backend initializes', async () => {
 
   assert.equal(result, renderer);
 });
+
+test('preserves a WebGPU initialization error if cleanup rejects too', async () => {
+  const initFailure = new Error('device initialization failed');
+  const renderer = {
+    init: async () => { throw initFailure; },
+    dispose: async () => { throw new Error('device was never initialized'); },
+  };
+  await assert.rejects(createWebGpuRenderer(canvas, {
+    gpu: validGpu,
+    rendererFactory: () => renderer,
+  }), {code: 'webgpu-unavailable', cause: initFailure});
+});
+
+test('reports device loss after Three.js updates its renderer state', async () => {
+  const calls = [];
+  const renderer = {
+    backend: {isWebGPUBackend: true},
+    init: async () => {},
+    onDeviceLost(info) { calls.push(['renderer', this, info]); },
+  };
+  await createWebGpuRenderer(canvas, {
+    gpu: validGpu,
+    rendererFactory: () => renderer,
+    onDeviceLost: info => calls.push(['game', info]),
+  });
+  const info = {api: 'WebGPU', reason: 'unknown'};
+  renderer.onDeviceLost(info);
+  assert.deepEqual(calls, [['renderer', renderer, info], ['game', info]]);
+});

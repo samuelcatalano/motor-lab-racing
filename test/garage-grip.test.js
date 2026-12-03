@@ -4,14 +4,19 @@ import {readFile} from 'node:fs/promises';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {Scene, Vector3} from 'three/webgpu';
 import {buildKart} from '../src/kart-view.js';
+import {installCanvasDocument} from './canvas-fixture.js';
 
-test('Blender garage gloves enclose the rim without crossing its surface during menu movement', {todo: 'Known rig/skinning issue in the garage kart asset (GX-08, docs/audit/GAME-EXPERIENCE-AUDIT.md). Fix in Blender rig or weights, not in frontend code.'}, async () => {
-  const bytes = await readFile(new URL('../.local-assets/garage-kart-original.glb', import.meta.url));
+test('Blender garage gloves enclose the production rim without crossing its surface during menu movement', async () => {
+  const bytes = await readFile(new URL('../public/assets/kart/m10-kart-garage.glb', import.meta.url));
   const loader = new GLTFLoader();
   loader.register(() => ({name:'geometry-only', loadTexture:() => Promise.resolve(null)}));
   const {scene:body} = await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '');
   assert.equal(body.getObjectByName('LippiRig').userData.garageGripAuthored, true);
-  const scene = new Scene(), kart = buildKart(scene, body), wheel = kart.steering;
+  const scene = new Scene(), restoreDocument = installCanvasDocument();
+  let kart;
+  try { kart = buildKart(scene, body); }
+  finally { restoreDocument(); }
+  const wheel = kart.steering;
   const normal = new Vector3().fromArray(wheel.userData.steeringAxis).negate().normalize();
   const up = new Vector3(1, 0, 0).cross(normal);
   const radius = p => Math.hypot(p.x, p.dot(up));

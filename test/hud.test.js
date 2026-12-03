@@ -13,16 +13,19 @@ test('deltas use a sign, a decimal comma and seconds', () => {
   assert.equal(formatDelta(0.12), '+0,12 s');
   assert.equal(lapNote(-0.5), 'Volta · −0,50 s em relação ao melhor');
   assert.equal(lapNote(null), '');
-  assert.equal(splitNote({ index: 2, delta: 0.3 }), 'Setor 2 · +0,30 s');
-  assert.equal(splitNote({ index: 2, delta: null }), '');
+  assert.equal(splitNote({ index: 2, time: 9.1, delta: 0.3 }, 5), 'Setor 2/5 · 00:09.100 · +0,30 s');
+  assert.equal(splitNote({ index: 5, time: 9.1, delta: null }, 5), 'Setor 5/5 · 00:09.100');
 });
 
-test('status prefers invalid lap, start hint, record notice, lap note, then sector note', () => {
+test('status prefers invalid or discarded laps over regular timing notices', () => {
   assert.equal(hudStatus({ invalid: true, elapsed: null, record: true }), HUD_MESSAGES.invalid);
   assert.equal(hudStatus({ invalid: false, elapsed: null, record: false }), HUD_MESSAGES.start);
   assert.equal(hudStatus({ invalid: false, elapsed: 2, record: true }), HUD_MESSAGES.record);
+  assert.equal(hudStatus({ elapsed:1, record:true, medal:'Prata' }), 'Medalha conquistada · Prata');
+  assert.equal(hudStatus({ invalid:true, elapsed:1, medal:'Prata' }), HUD_MESSAGES.invalid);
   assert.equal(hudStatus({ invalid: false, elapsed: 5, record: true, lapNote: 'Volta · +0,10 s em relação ao melhor' }), 'Volta · +0,10 s em relação ao melhor');
-  assert.equal(hudStatus({ invalid: false, elapsed: 5, record: false, splitNote: 'Setor 1 · −0,20 s' }), 'Setor 1 · −0,20 s');
+  assert.equal(hudStatus({ discarded:'off-track', elapsed:1, record:false }), HUD_MESSAGES.discardedOffTrack);
+  assert.equal(hudStatus({ discarded:'missing-sector', elapsed:1, record:false }), HUD_MESSAGES.discardedMissingSector);
   assert.equal(hudStatus({ invalid: false, elapsed: 5, record: false }), '');
 });
 

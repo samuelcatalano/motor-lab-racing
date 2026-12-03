@@ -1,6 +1,6 @@
 import { tracks, makeTrack, makeTrackMap, makeTimer } from './track.js';
 import { drive, spawn } from './drive.js';
-import { createWorld } from './world.js';
+import { createWorld } from './boot-world.js';
 import { WebGPUUnavailableError } from './webgpu-renderer.js';
 import { makeSound } from './sound.js';
 import { times } from './conditions.js';
@@ -9,8 +9,11 @@ import { makePicker, closeOpenPicker } from './ui/picker.js';
 import { COPY } from './copy.js';
 import { choiceKey, choiceLegacyKeys, readStored, writeStored, controlsOnboardingDone, confirmControlsOnboarding } from './storage.js';
 import { loadRecords, persistLap, bestOf, countOf, lapsOf } from './records.js';
-import { formatLapTime, formatDelta, pluralVoltas } from './track-list.js';
+import { formatLapTime, formatMilliseconds, formatDelta, pluralVoltas } from './track-list.js';
 import { createTrackSelector } from './ui/track-selector.js';
+import { medalTargets, medalFor } from './medals.js';
+import { summarizeLap } from './lap-results.js';
+import { createRenderQuality } from './render-quality.js';
 
 const get = id => document.getElementById(id);
 const routeParams = new URLSearchParams(location.search);
@@ -26,18 +29,33 @@ const controlsDialog = get('controls-dialog');
 const controlsTrigger = get('controls-trigger');
 const controlsDialogClose = get('controls-dialog-close');
 const controlsDialogAction = get('controls-dialog-action');
+const firstVisitTip = get('first-visit-tip');
 const sessionConfirmation = get('session-confirmation');
 const sessionConfirmCancel = get('session-confirm-cancel');
 const sessionConfirmAccept = get('session-confirm-accept');
+const resultsDialog = get('lap-results');
+const resultsTrigger = get('results-trigger');
+const photoPanel = get('photo-mode');
+const photoTrigger = get('photo-trigger');
+const photoSave = get('photo-save');
+const photoControls = Object.fromEntries(['orbit', 'height', 'distance'].map(key => [key, get('photo-' + key)]));
+let photoFraming = null;
+let latestLap = null;
 let sessionConfirmationOpener = null;
 let controlsOnboardingComplete = controlsOnboardingDone(storage);
 let controlsDialogOpener = null;
-let controlsDialogIsOnboarding = false;
-let controlsDialogConfirmed = false;
-let onboardingAutoStartPending = false;
 let raceStartInProgress = false;
 const readChoice = key => readStored(storage, choiceKey(key), choiceLegacyKeys(key));
 const saveChoice = (key, value) => writeStored(storage, choiceKey(key), value);
+const renderQuality = createRenderQuality(readChoice('render-quality'));
+const qualityControl = get('render-quality');
+const qualityScale = get('render-scale');
+qualityControl.value = renderQuality.profile;
+function showRenderScale() {
+  setHidden(qualityScale, renderQuality.profile !== 'auto');
+  if (renderQuality.profile === 'auto') setText('render-scale', 'Escala em uso · ' + Math.round(renderQuality.scale * 100) + '%');
+}
+showRenderScale();
 let definition = tracks.find(item => item.id === requestedTrackId)
   ?? tracks.find(item => item.id === readChoice('track'))
   ?? tracks[0];
@@ -133,11 +151,15 @@ let downloadStartedAt = null;
 const touch = new Map();
 const step = 1 / 120;
 const hud = document.querySelector('.hud');
+const throttleMeter = get('hud-throttle'), brakeMeter = get('hud-brake');
+let shownThrottle = 0, shownBrake = 0;
 // Contagem da largada no pórtico 3D: 1, 2 e 3 vermelhas, verde (vai) e apagado. Mesmos tempos de antes.
 function startLights() {
+  const startWorld = world;
   countdownUntil = performance.now() + 2700;
   for (const [delay, stage] of [[0, 1], [900, 2], [1800, 3], [2700, 4], [3500, 0]]) {
     setTimeout(() => {
+      if (world !== startWorld) return;
       world?.setStartStage(stage);
       setText('start-announce', COPY.startStage[stage] ?? '');
     }, delay);
@@ -145,6 +167,8 @@ function startLights() {
 }
 let world, garage;
 let loopStarted = false;
+let startupPending = false;
+let recoverPausedSession = false;
 
 // Laço da garagem: roda só enquanto a garagem está na tela. Na pista o objeto fica vivo (voltar é instantâneo);
 // o token garante um único laço por vez, mesmo que ele seja reiniciado antes do próximo quadro.
@@ -171,16 +195,37 @@ function showGarage(preview) {
 }
 function stopGarage() { garageToken = null; }
 function closeGarage() {
-  const preview = garage;
   garage = null;
   garageToken = null;
   preGridRoot.removeAttribute('data-garage-ready');
-  preview?.dispose();
 }
 
 const format = formatLapTime;
 // Painel de recorde na garagem: diz a que traçado e condição se refere, a última volta, a meta e o número de voltas.
 let pendingNewRecord = false;
+function renderMedals(condition, label, best) {
+  const targets = medalTargets(selectedTrack, condition);
+  const earned = medalFor(targets, best?.time);
+  get('medal-earned').dataset.tier = earned?.id ?? '';
+  setText('medal-earned', earned?.name ?? (targets.length ? 'Sem medalha' : 'Indisponíveis'));
+  setText('medal-rule', targets.length
+    ? label + ' · Complete uma volta válida no tempo indicado ou abaixo.'
+    : 'Disponíveis em traçados com distância definida. Este traçado é aproximado.');
+  const rows = targets.map(({id, name, pace, ms}) => {
+    const row = document.createElement('div');
+    const title = document.createElement('dt');
+    const value = document.createElement('dd');
+    const speed = document.createElement('small');
+    title.textContent = name;
+    title.dataset.tier = id;
+    value.textContent = formatMilliseconds(ms);
+    speed.textContent = ' · ' + pace + ' km/h médios';
+    value.append(speed);
+    row.append(title, value);
+    return row;
+  });
+  get('medal-targets').replaceChildren(...rows);
+}
 function renderRecordPanel() {
   const store = recordStore();
   const id = selectedDefinition.id;
@@ -188,9 +233,11 @@ function renderRecordPanel() {
   const label = wet ? COPY.conditionWet : COPY.conditionDry;
   setText('record-title', 'Recorde · ' + selectedDefinition.name + ' · ' + label);
   const best = bestOf(store, id, condition);
+  renderMedals(condition, label, best);
   const lastLap = lapsOf(store, id, condition)[0] ?? null;
   const count = countOf(store, id, condition);
   const lastEl = get('record-last'), goalEl = get('record-goal');
+  setText('conditions-effect', wet ? COPY.effectWet : COPY.effectDry);
   get('record-panel').classList.toggle('is-empty', true);
   if (selectedTrack.approximate) {
     setText('menu-best', COPY.provisionalRecord);
@@ -222,7 +269,6 @@ function renderRecordPanel() {
   }
   setText('history-count', pluralVoltas(count) + ' ' + COPY.lapsRecordedHere);
   renderEvolution(lapsOf(store, id, condition));
-  setText('conditions-effect', wet ? COPY.effectWet : COPY.effectDry);
 }
 function renderPauseSummary() {
   const best = bestOf(recordStore(), definition.id, conditionName());
@@ -234,6 +280,44 @@ function renderPauseSummary() {
 function setHidden(element, hidden) {
   if (element.hidden !== hidden) element.hidden = hidden;
 }
+resultsTrigger.addEventListener('click', () => {
+  if (!latestLap || conditionsBusy || transitioning || document.querySelector('dialog[open]')) return;
+  if (audioSettings.open) audioSettings.open = false;
+  if (state === 'drive') mode('pause');
+  const {trackName, condition, hour, ms, reference, delta, medal, newMedal, provisional, sectors} = latestLap;
+  const weather = condition === 'wet' ? COPY.conditionWet : COPY.conditionDry;
+  setText('lap-results-context', [trackName, weather, periodNames[hour]].join(' · '));
+  setText('lap-results-total', formatMilliseconds(ms));
+  setText('lap-results-reference', reference === null ? '—' : formatMilliseconds(reference));
+  setText('lap-results-delta', delta === null ? '—' : formatDelta(delta / 1000));
+  get('lap-results-delta').dataset.direction = delta < 0 ? 'faster' : delta > 0 ? 'slower' : 'even';
+  setText('lap-results-medal', medal?.name ?? (provisional ? 'Indisponível' : 'Sem medalha'));
+  get('lap-results-medal').dataset.tier = medal?.id ?? '';
+  const notes = [];
+  if (provisional) notes.push('Traçado aproximado, sem recorde oficial.');
+  else if (reference === null) notes.push('Primeira volta registrada nesta condição.');
+  else if (delta < 0) notes.push('Novo recorde pessoal.');
+  if (newMedal) notes.push('Medalha conquistada nesta volta.');
+  setText('lap-results-note', notes.join(' '));
+  setHidden(get('lap-results-note'), notes.length === 0);
+  const rows = sectors.map((sector, index) => {
+    const row = document.createElement('tr');
+    const label = document.createElement('th');
+    label.scope = 'row';
+    label.textContent = String(index + 1);
+    row.append(label);
+    row.insertCell().textContent = formatMilliseconds(sector.ms);
+    row.insertCell().textContent = formatMilliseconds(sector.total);
+    return row;
+  });
+  get('lap-results-rows').replaceChildren(...rows);
+  resultsTrigger.setAttribute('aria-expanded', 'true');
+  resultsDialog.showModal();
+});
+resultsDialog.addEventListener('close', () => {
+  resultsTrigger.setAttribute('aria-expanded', 'false');
+  if (!resultsTrigger.disabled) resultsTrigger.focus({preventScroll:true});
+});
 // Evolução das últimas voltas da condição, desenhada a partir dos tempos gravados (mais antiga à esquerda).
 function renderEvolution(laps) {
   const box = get('record-evolution');
@@ -280,6 +364,8 @@ function setText(id, value) {
 function reset(nextKart = spawn(track)) {
   kart = nextKart;
   timer.reset();
+  lapSpeeds = [];
+  lapNoteAt = null;
   world?.clearTireTrail();
   snap = true;
   accumulator = 0;
@@ -397,8 +483,12 @@ function setConditionsBusy(busy) {
   weatherControl.disabled = hourControl.disabled = busy;
   trackControl.disabled = busy || state !== 'menu';
   get('start').disabled = busy;
+  resultsTrigger.disabled = busy;
   get('restart').disabled = busy;
   get('return-garage').disabled = busy;
+  photoTrigger.disabled = busy;
+  qualityControl.disabled = busy;
+  updateFirstVisitTip();
 }
 // Troca de clima ou hora sem tela de carregamento e sem bloquear os seletores: o novo alvo substitui
 // o anterior e a pista interpola a partir do que está na tela. Os pipelines já vêm da pré-carga.
@@ -434,14 +524,25 @@ function changeConditions(nextHour, nextWet) {
 }
 weatherControl.addEventListener('change', () => changeConditions(hour, weatherControl.value === 'rain'));
 hourControl.addEventListener('change', () => changeConditions(hourControl.value, wet));
+qualityControl.addEventListener('change', () => {
+  renderQuality.select(qualityControl.value);
+  saveChoice('render-quality', renderQuality.profile);
+  world?.setRenderScale(renderQuality.scale);
+  showRenderScale();
+  snap = true;
+});
 function mode(next) {
   if (next === 'drive' && conditionsBusy) return;
+  renderQuality.resetSamples();
+  if (next !== 'pause' && photoFraming) closePhotoMode(false);
   if (next !== 'drive' && frontViewHeld) {
     frontViewHeld = false;
     updateCameraStatus();
     snap = true;
   }
   state = next;
+  if (next === 'drive') completeFirstVisit();
+  updateFirstVisitTip();
   document.querySelector('main').dataset.mode = next;
   setHidden(get('pause-times'), next !== 'pause');
   setHidden(get('pause-condition'), next !== 'pause');
@@ -477,6 +578,7 @@ function mode(next) {
   get('touch').hidden = !playing;
   get('restart').hidden = next !== 'pause';
   get('return-garage').hidden = next !== 'pause';
+  photoTrigger.hidden = next !== 'pause';
   if (next === 'pause') {
     sound.playUiCue('pause');
     setText('mode', 'Pausado');
@@ -489,64 +591,96 @@ function mode(next) {
   }
 }
 
-function openControlsDialog({onboarding = false, opener = controlsTrigger} = {}) {
+function updatePhotoFraming() {
+  photoFraming.orbit = photoControls.orbit.valueAsNumber * Math.PI / 180;
+  photoFraming.height = photoControls.height.valueAsNumber * Math.PI / 180;
+  photoFraming.distance = photoControls.distance.valueAsNumber;
+  snap = true;
+}
+function closePhotoMode(restoreFocus = true) {
+  photoFraming = null;
+  preGridRoot.removeAttribute('data-photo-mode');
+  photoPanel.hidden = true;
+  snap = true;
+  if (restoreFocus) photoTrigger.focus({preventScroll:true});
+}
+photoTrigger.addEventListener('click', () => {
+  if (!world || state !== 'pause' || conditionsBusy) return;
+  audioSettings.open = false;
+  photoFraming = {};
+  updatePhotoFraming();
+  photoPanel.hidden = false;
+  preGridRoot.setAttribute('data-photo-mode', '');
+  setText('photo-status', '');
+  photoControls.orbit.focus({preventScroll:true});
+});
+get('photo-close').addEventListener('click', () => closePhotoMode());
+for (const control of Object.values(photoControls)) {
+  control.addEventListener('input', () => { if (photoFraming) updatePhotoFraming(); });
+}
+photoSave.addEventListener('click', async () => {
+  if (!photoFraming || !world) return;
+  const framing = photoFraming;
+  const trackId = track.id;
+  photoSave.disabled = true;
+  setText('photo-status', 'Preparando o PNG…');
+  try {
+    world.render(kart, 0, camera, true, format(timer.elapsed(time)), format(timer.best), framing);
+    const image = await new Promise(resolve => get('scene').toBlob(resolve, 'image/png'));
+    if (!image) throw new Error('Captura indisponível');
+    const url = URL.createObjectURL(image);
+    const link = document.createElement('a');
+    link.download = 'motor-lab-racing-' + trackId + '.png';
+    link.href = url;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    if (photoFraming === framing) setText('photo-status', 'PNG pronto.');
+  } catch {
+    if (photoFraming === framing) setText('photo-status', 'Não foi possível salvar a foto. Tente novamente.');
+  } finally {
+    photoSave.disabled = false;
+  }
+});
+
+function updateFirstVisitTip() {
+  setHidden(firstVisitTip, controlsOnboardingComplete || state !== 'menu' || conditionsBusy
+    || preGridRoot.dataset.ready !== 'true');
+}
+function completeFirstVisit() {
+  if (controlsOnboardingComplete) return;
+  controlsOnboardingComplete = true;
+  confirmControlsOnboarding(storage);
+}
+get('first-visit-dismiss').addEventListener('click', () => {
+  completeFirstVisit();
+  updateFirstVisitTip();
+  controlsTrigger.focus({preventScroll:true});
+});
+
+function openControlsDialog({opener = controlsTrigger} = {}) {
   if (controlsDialog.open || transitioning) return;
   if (audioSettings.open) audioSettings.open = false;
   controlsDialogOpener = opener?.isConnected ? opener : controlsTrigger;
-  controlsDialogIsOnboarding = onboarding;
-  controlsDialogConfirmed = false;
   for (const code of down) if (drivingKeys.has(code)) blockedDrivingKeys.add(code);
   down.clear();
   touch.clear();
-  controlsDialog.dataset.flow = onboarding ? 'onboarding' : 'help';
-  get('controls-dialog-kicker').textContent = onboarding ? 'PRIMEIRA LARGADA' : 'GUIA DE PILOTAGEM';
-  get('controls-dialog-copy').textContent = onboarding
-    ? 'Confira os comandos antes de assumir o kart. Ao confirmar, sua primeira sessão começa.'
-    : 'Consulte estes comandos quando quiser na garagem ou durante a pausa.';
-  get('controls-dialog-footnote').textContent = onboarding
-    ? 'A corrida só começa depois da sua confirmação.'
-    : 'O jogo fica pausado enquanto este guia estiver aberto.';
-  controlsDialogAction.textContent = onboarding ? 'PRONTO PARA PILOTAR' : 'FECHAR GUIA';
   controlsTrigger.setAttribute('aria-expanded', 'true');
-  get('start').setAttribute('aria-expanded', 'true');
   controlsDialog.showModal();
-  (onboarding ? controlsDialogAction : controlsDialogClose).focus({preventScroll: true});
+  controlsDialogClose.focus({preventScroll: true});
 }
 
 controlsTrigger.addEventListener('click', () => openControlsDialog({opener: controlsTrigger}));
 controlsDialogClose.addEventListener('click', () => controlsDialog.close('dismiss'));
-controlsDialogAction.addEventListener('click', () => {
-  if (!controlsDialogIsOnboarding) {
-    controlsDialog.close('dismiss');
-    return;
-  }
-  if (state !== 'menu' || raceStartInProgress) return;
-  controlsDialogConfirmed = true;
-  controlsOnboardingComplete = true;
-  confirmControlsOnboarding(storage);
-  const autoStart = onboardingAutoStartPending;
-  onboardingAutoStartPending = false;
-  controlsDialog.close('confirmed');
-  if (autoStart) {
-    reset();
-    mode('drive');
-  } else {
-    get('start').click();
-  }
-});
+controlsDialogAction.addEventListener('click', () => controlsDialog.close('dismiss'));
 controlsDialog.addEventListener('click', event => {
   if (event.target === controlsDialog) controlsDialog.close('backdrop');
 });
 controlsDialog.addEventListener('close', () => {
-  if (controlsDialogIsOnboarding && !controlsDialogConfirmed) onboardingAutoStartPending = false;
   controlsTrigger.setAttribute('aria-expanded', 'false');
-  get('start').setAttribute('aria-expanded', 'false');
   down.clear();
   touch.clear();
   const opener = controlsDialogOpener;
   controlsDialogOpener = null;
-  controlsDialogIsOnboarding = false;
-  controlsDialogConfirmed = false;
   if (opener?.isConnected && !opener.hidden) opener.focus({preventScroll: true});
 });
 
@@ -593,6 +727,7 @@ function markFirstRace() { try { sessionStorage.setItem(FIRST_RACE_KEY, '1'); } 
 function reducedMotion() { return matchMedia('(prefers-reduced-motion: reduce)').matches; }
 async function enterTrackSequence() {
   const main = preGridRoot;
+  const enteringWorld = world;
   const quick = firstRaceDone();
   const skipped = new Promise(resolve => { skipTransitionNow = resolve; });
   const pause = ms => Promise.race([new Promise(resolve => setTimeout(resolve, ms)), skipped]);
@@ -607,15 +742,16 @@ async function enterTrackSequence() {
   } else {
     approach = garage?.enterTrack({duration: quick ? .4 : 1.4, depth: .55}) ?? null;
     await pause(quick ? 150 : 900);
-    sound.startEngine();
+    if (world === enteringWorld) sound.startEngine();
     await pause(quick ? 150 : 400);
-    main.dataset.trackFade = '';
+    if (world === enteringWorld) main.dataset.trackFade = '';
     await pause(quick ? 200 : 350);
   }
   skipTransitionNow = null;
   garage?.finishCamera();
   await approach;
   transitioning = false;
+  if (world !== enteringWorld) return;
   if (document.hidden) {
     // Aba escondida no meio da transição: volta ao menu, sem largar o carro sozinho.
     main.removeAttribute('data-leaving');
@@ -656,10 +792,6 @@ function startGarageReveal() {
 }
 get('start').addEventListener('click', async () => {
   if (conditionsBusy || transitioning || raceStartInProgress) return;
-  if (state === 'menu' && !controlsOnboardingComplete) {
-    openControlsDialog({onboarding: true, opener: get('start')});
-    return;
-  }
   raceStartInProgress = true;
   try {
     requestLandscapeOnMobile();
@@ -757,6 +889,7 @@ sessionConfirmation.addEventListener('close', () => {
 // O traçado continua carregado; o recorde do painel é recalculado antes de o menu reaparecer.
 async function returnToGarage() {
   const main = preGridRoot;
+  const returningWorld = world;
   if (!garage) {
     // Sem garagem na memória (não deveria acontecer depois da inicialização): recarrega como antes.
     saveChoice('track', definition.id);
@@ -774,6 +907,7 @@ async function returnToGarage() {
   runGarage(garage);
   const back = garage.returnTrack({duration: reducedMotion() ? .01 : 1});
   await new Promise(resolve => setTimeout(resolve, reducedMotion() ? 0 : 300));
+  if (world !== returningWorld) return;
   main.removeAttribute('data-returning');
   main.removeAttribute('data-leaving');
   main.removeAttribute('data-track-fade');
@@ -795,11 +929,18 @@ function isTextEntryTarget(target) {
   return target instanceof Element && Boolean(target.closest('input, textarea, select, [contenteditable="true"]'));
 }
 window.addEventListener('keydown', e => {
+  if (photoFraming) {
+    if (e.code === 'Escape' && !e.repeat) {
+      e.preventDefault();
+      closePhotoMode();
+    }
+    return;
+  }
   if (controlsDialog.open) {
     if (drivingKeys.has(e.code)) blockedDrivingKeys.add(e.code);
     return;
   }
-  if (sessionConfirmation.open) return;
+  if (sessionConfirmation.open || resultsDialog.open) return;
   if (transitioning && ['Enter', 'Space', 'Escape'].includes(e.code)) {
     e.preventDefault();
     skipTransition();
@@ -905,7 +1046,9 @@ function preloadSelectedTrack() {
 document.addEventListener('mlr:cue', event => sound.playUiCue(event.detail));
 // Painel invisível até o boot preencher o recorde e o traçado (CSS em loading.css): o primeiro quadro visível já tem a altura final.
 preGridRoot.dataset.boot = 'ready';
-let seenLast = 0, bestBeforeLap = 0, lapNoteAt = null, lapNoteDelta = null, lapSpeeds = [], lastLapSpeeds = null;
+let seenResult = null, seenDiscarded = null, shownSector = null;
+let lapNoteAt = null, lapNoteDelta = null, lapMedal = '', lapSpeeds = [], lastLapSpeeds = null;
+const sectorStatus = get('sector-status');
 function renderLapChart() {
   const chart = get('lap-chart');
   if (!lastLapSpeeds || lastLapSpeeds.length < 2) {
@@ -924,42 +1067,72 @@ function renderLapChart() {
   chart.hidden = false;
 }
 function trackLapEvents() {
-  if (timer.last !== seenLast) {
-    seenLast = timer.last;
-    if (!timer.invalid && timer.last > 0) {
+  const result = timer.lastResult;
+  if (result !== seenResult) {
+    seenResult = result;
+    if (result) {
       lapNoteAt = time;
-      lapNoteDelta = bestBeforeLap > 0 ? timer.last - bestBeforeLap : null;
-      lastLapSpeeds = lapSpeeds.slice();
-      const saved = persistLap(storage, {track: track.id, wet, period: hour, time: timer.last, at: Date.now(), provisional: Boolean(track.approximate)});
+      lastLapSpeeds = lapSpeeds;
+      const saved = persistLap(storage, {track: track.id, wet, period: hour, time: result.time, at: Date.now(), provisional: Boolean(track.approximate)});
       recordsCache = saved.store;
+      latestLap = summarizeLap(track, saved.condition, hour, result, saved.previousBest);
+      lapNoteDelta = latestLap.delta === null ? null : latestLap.delta / 1000;
+      lapMedal = latestLap.newMedal ? latestLap.medal.name : '';
+      setHidden(resultsTrigger, false);
       if (saved.newBest) pendingNewRecord = true;
       renderRecordPanel();
       renderLapChart();
     }
     lapSpeeds = [];
   }
-  bestBeforeLap = timer.best;
+  if (timer.discarded !== seenDiscarded) {
+    seenDiscarded = timer.discarded;
+    if (seenDiscarded) lapSpeeds = [];
+  }
 }
 function currentLapNote() {
   return lapNoteAt !== null && time - lapNoteAt < 4 ? lapNote(lapNoteDelta) : '';
 }
-function currentSplitNote() {
+function updateSectorStatus() {
   const split = timer.lastSplit;
-  return split && time - split.at < 2.5 ? splitNote(split) : '';
+  const current = !timer.invalid && split && time - split.at < 3 ? split : null;
+  if (current === shownSector) return;
+  shownSector = current;
+  if (current) {
+    sectorStatus.dataset.delta = current.delta < -.005 ? 'faster' : current.delta >= .005 ? 'slower' : 'neutral';
+    sectorStatus.textContent = splitNote(current, track.checkpoints.length);
+  }
+  sectorStatus.hidden = !current;
 }
-function dashboard() {
+function dashboard(input) {
   trackLapEvents();
   const elapsed = timer.elapsed(time);
-  if (elapsed !== null) lapSpeeds.push(kart.speed * 3.6);
-  hud.dataset.invalid = String(timer.invalid);
+  if (elapsed !== null && !timer.invalid) lapSpeeds.push(kart.speed * 3.6);
+  const discarded = timer.discarded && time - timer.discarded.at < 3 ? timer.discarded.reason : null;
+  const invalidState = String(timer.invalid);
+  if (hud.dataset.invalid !== invalidState) hud.dataset.invalid = invalidState;
+  if (hud.dataset.discarded !== String(Boolean(discarded))) hud.dataset.discarded = String(Boolean(discarded));
+  updateSectorStatus();
   const lapTime = format(elapsed);
   writeHud(setText, hudFields({
     lapTime,
     last: timer.last,
     best: timer.best,
     speedMs: kart.speed,
-    status: hudStatus({ invalid: timer.invalid, elapsed, record: timer.record, lapNote: currentLapNote(), splitNote: currentSplitNote() }),
+    status: hudStatus({
+      invalid: timer.invalid, discarded, elapsed, record: timer.record,
+      medal: lapNoteAt !== null && time - lapNoteAt < 4 ? lapMedal : '',
+      lapNote: currentLapNote(),
+    }),
   }, format));
+  if (shownThrottle !== input.throttle) {
+    shownThrottle = input.throttle;
+    throttleMeter.style.scale = shownThrottle + ' 1';
+  }
+  if (shownBrake !== input.brake) {
+    shownBrake = input.brake;
+    brakeMeter.style.scale = shownBrake + ' 1';
+  }
   ctx.clearRect(0, 0, 256, 151);
   ctx.lineJoin = 'round';
   ctx.lineWidth = 11;
@@ -978,9 +1151,14 @@ function dashboard() {
   return lapTime;
 }
 function frame(now) {
-  const dt = previous ? Math.min(.075, (now - previous) / 1000) : 0;
+  const frameMs = previous ? now - previous : 0;
+  const dt = Math.min(.075, frameMs / 1000);
   previous = now;
   if (state === 'drive') {
+    if (renderQuality.sample(frameMs)) {
+      world?.setRenderScale(renderQuality.scale);
+      showRenderScale();
+    }
     const input = readInput();
     accumulator += dt;
     while (accumulator >= step) {
@@ -990,7 +1168,7 @@ function frame(now) {
       accumulator -= step;
     }
     sound.update(true, kart.speed, input.throttle, kart.squeal, kart.steer, wet ? 1 : 0);
-    const lapTime = dashboard();
+    const lapTime = dashboard(input);
     world?.render(kart, dt, frontViewHeld ? 3 : camera, snap, lapTime, format(timer.best));
     snap = false;
   } else {
@@ -998,17 +1176,66 @@ function frame(now) {
     // Pausado, a pista continua visível: segue desenhando enquanto a troca de condição interpola.
     if (world && !conditionsBusy && (snap || world.transitioning)) {
       if (!snap) world.settle(dt);
-      world.render(kart, 0, camera, snap, format(timer.elapsed(time)));
+      world.render(kart, 0, camera, snap, format(timer.elapsed(time)), format(timer.best), photoFraming);
       snap = false;
     }
   }
   requestAnimationFrame(frame);
 }
 
+function showStartupError(error, deviceLost = false) {
+  setConditionsBusy(true);
+  closeGarage();
+  const previousWorld = world;
+  world = null;
+  previousWorld?.dispose();
+  if (deviceLost) {
+    recoverPausedSession ||= state !== 'menu';
+    skipTransition();
+    controlsDialog.close();
+    sessionConfirmation.close();
+    resultsDialog.close();
+    get('track-dialog').close();
+    preGridRoot.setAttribute('data-pre-grid', '');
+    for (const attribute of ['data-leaving', 'data-track-fade', 'data-returning']) {
+      preGridRoot.removeAttribute(attribute);
+    }
+    get('start').removeAttribute('data-state');
+    setText('start-announce', '');
+    mode('menu');
+    setText('mode', 'Garagem');
+    if (!recoverPausedSession) get('start').querySelector('.primary-label').textContent = 'Entrar na pista';
+  }
+  setText('track-meta', COPY.sceneInterrupted);
+  const webgpuMissing = error instanceof WebGPUUnavailableError;
+  const step = COPY.failureStep[activeLoadingStep] ?? COPY.failureStep.webgpu;
+  preGridRoot.dataset.error = 'true';
+  get('renderer-status').hidden = true;
+  get('error-help').hidden = !webgpuMissing;
+  get('loading-failure').textContent = deviceLost
+    ? (recoverPausedSession ? 'A corrida foi pausada. Tente restaurar a imagem para continuar.'
+      : 'Tente restaurar a imagem para continuar.')
+    : webgpuMissing ? 'Não dá para abrir a garagem neste navegador.'
+      : 'Falhou ao preparar ' + step + '. ' + COPY.failureRetry;
+  get('loading-failure').hidden = false;
+  get('retry').hidden = false;
+  get('reload').hidden = false;
+  showLoading(deviceLost ? 'Conexão com a GPU interrompida' : webgpuMissing ? 'WebGPU indisponível' : COPY.sceneFailed, true);
+  get('loading-track').hidden = true;
+  setTech(error?.message ?? '');
+  setLoadingStep(deviceLost ? 'webgpu' : activeLoadingStep, 'error');
+  get('retry').focus({preventScroll: true});
+}
+
 async function startGame({inPlace = false} = {}) {
-  let initializing = true;
+  if (startupPending) return false;
+  startupPending = true;
+  let initializing = true, deviceLoss;
+  let signalLoss;
+  const lost = new Promise(resolve => { signalLoss = resolve; });
   const startupProgress = progress => {
-    if (initializing) loadingProgress(progress);
+    if (!initializing) return;
+    loadingProgress(progress);
     if (simulateLoadFailure && !simulatedFailureSpent && progress.stage === 'scene') {
       simulatedFailureSpent = true;
       throw new Error('Falha simulada na etapa da pista (só em desenvolvimento).');
@@ -1021,76 +1248,79 @@ async function startGame({inPlace = false} = {}) {
       garageCanvas:get('garage'),
       initialHour:hour,
       initialWet:wet,
+      initialRenderScale:renderQuality.scale,
       onGarageReady:showGarage,
+      onDeviceLost(info) {
+        deviceLoss = new Error(info.message);
+        signalLoss();
+        if (!initializing) showStartupError(deviceLoss, true);
+      },
     });
-    get('renderer-status').hidden = false;
+    if (deviceLoss) throw deviceLoss;
     showLoading('Preparando a pista…');
     await afterPaint();
-    await world.prepareConditions(hour, wet, startupProgress);
+    if (deviceLoss) throw deviceLoss;
+    await Promise.race([world.prepareConditions(hour, wet, startupProgress), lost]);
+    if (deviceLoss) throw deviceLoss;
     applyConditions();
-    world?.render(kart, 0, camera, true);
+    world.render(kart, 0, camera, true, format(timer.elapsed(time)), format(timer.best));
     snap = false;
     updateTrackSelection(selectedDefinition, false);
     await afterPaint();
+    if (deviceLoss) throw deviceLoss;
     initializing = false;
-    showMenuReady();
-    startGarageReveal();
-    setConditionsBusy(false);
+    get('renderer-status').hidden = false;
+    if (recoverPausedSession) {
+      recoverPausedSession = false;
+      stopGarage();
+      preGridRoot.removeAttribute('data-pre-grid');
+      setConditionsBusy(false);
+      mode('pause');
+      showMenuReady();
+    } else {
+      showMenuReady();
+      startGarageReveal();
+      setConditionsBusy(false);
+    }
     const firstLoad = !loopStarted;
     if (firstLoad) {
       loopStarted = true;
       window.addEventListener('resize', () => { snap = true; });
       requestAnimationFrame(frame);
     }
-    if (firstLoad && autoStartAfterLoad) {
-      if (controlsOnboardingComplete) {
-        reset();
-        mode('drive');
-      } else {
-        onboardingAutoStartPending = true;
-        openControlsDialog({onboarding: true, opener: get('start')});
-      }
+    if (firstLoad && autoStartAfterLoad && state === 'menu') {
+      reset();
+      mode('drive');
     }
     preloadConditions();
     return true;
   } catch (error) {
     initializing = false;
-    if (inPlace) {
+    if (inPlace && !deviceLoss) {
+      world?.dispose();
       console.warn('Troca de traçado sem recarga falhou; recarregando a página.', error);
       reloadOnTrack(definition.id);
       return false;
     }
-    closeGarage();
-    setText('track-meta', COPY.sceneInterrupted);
-    // Diz o que falhou (etapa) e oferece "Tentar de novo". O aviso de WebGPU só aparece se o navegador não tiver WebGPU.
-    const webgpuMissing = error instanceof WebGPUUnavailableError;
-    const step = COPY.failureStep[activeLoadingStep] ?? COPY.failureStep.webgpu;
-    preGridRoot.dataset.error = 'true';
-    get('error-help').hidden = !webgpuMissing;
-    get('loading-failure').textContent = webgpuMissing
-      ? 'Não dá para abrir a garagem neste navegador.'
-      : 'Falhou ao preparar ' + step + '. ' + COPY.failureRetry;
-    get('loading-failure').hidden = false;
-    get('retry').hidden = false;
-    get('reload').hidden = false;
-    showLoading(webgpuMissing ? 'Navegador sem WebGPU' : COPY.sceneFailed, true);
-    get('loading-track').hidden = true;
-    setTech(error?.message ?? '');
-    setLoadingStep(activeLoadingStep, 'error');
+    showStartupError(error, Boolean(deviceLoss));
     console.error(error);
     return false;
+  } finally {
+    startupPending = false;
   }
 }
 
 // "Tentar de novo" refaz a inicialização na mesma página, com canvas novos (o contexto WebGPU anterior fica preso ao canvas).
 function retryStartup() {
-  if (preGridRoot.dataset.error !== 'true') return;
+  if (startupPending || preGridRoot.dataset.error !== 'true') return;
   preGridRoot.dataset.error = 'false';
   get('error-help').hidden = true;
   get('loading-failure').hidden = true;
   get('retry').hidden = true;
   get('reload').hidden = true;
   get('loading-track').hidden = false;
+  downloadStartedAt = null;
+  showLoading(COPY.webgpuInitializing);
   setTech('');
   for (const name of Object.keys(loadingStepNames)) setLoadingStep(name, 'pending');
   replaceCanvas('scene');
@@ -1129,6 +1359,7 @@ function reloadOnTrack(id) {
 }
 // Troca de traçado na própria página: descarta a cena anterior e recria os canvas antes de carregar a nova.
 async function switchTrack(nextDefinition) {
+  if (startupPending) return false;
   setConditionsBusy(true);
   closeGarage();
   saveChoice('track', nextDefinition.id);
@@ -1146,8 +1377,8 @@ async function switchTrack(nextDefinition) {
   kart = spawn(track);
   time = 0;
   accumulator = 0;
-  seenLast = 0;
-  bestBeforeLap = 0;
+  seenResult = null;
+  seenDiscarded = null;
   lapNoteAt = null;
   lapNoteDelta = null;
   lapSpeeds = [];
@@ -1156,6 +1387,7 @@ async function switchTrack(nextDefinition) {
   downloadStartedAt = null;
   for (const name of Object.keys(loadingStepNames)) setLoadingStep(name, 'pending');
   preGridRoot.dataset.error = 'false';
+  get('renderer-status').hidden = true;
   get('error-help').hidden = true;
   get('reload').hidden = true;
   return startGame({inPlace: true});

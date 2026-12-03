@@ -1,8 +1,11 @@
 // Estado e formatação do HUD da corrida como funções puras.
 // Não importa three, DOM nem o loop de simulação: o HUD pode ser testado sozinho (FE-01).
+import { formatLapTime } from '../track-list.js';
 
 export const HUD_MESSAGES = Object.freeze({
   invalid: 'Volta inválida · passe pela linha para tentar de novo',
+  discardedOffTrack: 'Volta descartada · saída de pista',
+  discardedMissingSector: 'Volta descartada · setor não concluído',
   start: 'Cruze a linha para iniciar a volta',
   record: 'Novo recorde pessoal',
 });
@@ -24,19 +27,19 @@ export function lapNote(delta) {
   return 'Volta · ' + formatDelta(delta) + ' em relação ao melhor';
 }
 
-// Nota de setor (6.2): diferença do setor para o melhor setor gravado.
-export function splitNote(split) {
-  if (!split || !Number.isFinite(split.delta)) return '';
-  return 'Setor ' + split.index + ' · ' + formatDelta(split.delta);
+export function splitNote(split, total) {
+  const text = 'Setor ' + split.index + '/' + total + ' · ' + formatLapTime(split.time);
+  return Number.isFinite(split.delta) ? text + ' · ' + formatDelta(split.delta) : text;
 }
 
-// Mensagem de estado, por prioridade: volta inválida, dica de largada, aviso de recorde (4 s),
-// nota de volta, nota de setor. Notas chegam já dentro da janela de exibição.
-export function hudStatus({ invalid, elapsed, record, lapNote: lap = '', splitNote: sector = '' }) {
+export function hudStatus({ invalid, discarded, elapsed, record, medal = '', lapNote: lap = '' }) {
   if (invalid) return HUD_MESSAGES.invalid;
+  if (discarded === 'off-track') return HUD_MESSAGES.discardedOffTrack;
+  if (discarded === 'missing-sector') return HUD_MESSAGES.discardedMissingSector;
   if (elapsed === null) return HUD_MESSAGES.start;
+  if (medal) return 'Medalha conquistada · ' + medal;
   if (record && elapsed < 4) return HUD_MESSAGES.record;
-  return lap || sector;
+  return lap;
 }
 
 // Pares [id do elemento, texto], na ordem em que o HUD é escrito.

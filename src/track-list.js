@@ -9,10 +9,19 @@ export function normalizeText(value) {
 // Tempo em mm:ss.mmm, como o cronômetro do jogo.
 export function formatLapTime(seconds) {
   if (!Number.isFinite(seconds) || seconds <= 0) return '—';
-  const ms = Math.max(0, Math.floor(seconds * 1000));
+  return formatMilliseconds(Math.round(seconds * 1000));
+}
+
+export function formatMilliseconds(ms) {
   return String(Math.floor(ms / 60000)).padStart(2, '0') + ':'
     + String(Math.floor(ms / 1000) % 60).padStart(2, '0') + '.'
     + String(ms % 1000).padStart(3, '0');
+}
+
+export function roundedSector(elapsed, previousElapsed) {
+  // Arredonda os acumulados antes de subtrair para as parciais fecharem com o total.
+  const total = Math.round(elapsed * 1000);
+  return {ms: total - Math.round(previousElapsed * 1000), total};
 }
 
 // Diferença com vírgula decimal e sinal explícito: "+0,412 s" / "−0,412 s". Espaço não separável antes da unidade.

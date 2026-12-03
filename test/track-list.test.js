@@ -45,6 +45,7 @@ test('singular e plural das voltas', () => {
 
 test('tempo e diferença com vírgula decimal e sinal', () => {
   assert.equal(formatLapTime(52.39), '00:52.390');
+  assert.equal(formatLapTime(39.0546), '00:39.055', 'mesmo arredondamento usado pelo recorde e pela medalha');
   assert.equal(formatLapTime(0), '—', 'nunca 00:00.000');
   assert.equal(formatDelta(0.412), '+0,412 s');
   assert.equal(formatDelta(-0.5), '−0,500 s');

@@ -3,12 +3,15 @@ import {kartodromoTracks} from './kartodromo-tracks.js';
 import {readStored, writeStored, splitsKey} from './storage.js';
 import {loadRecords, bestOf, conditionOf} from './records.js';
 import {createTrackSurfaces} from './track-surfaces.js';
+import {roundedSector} from './track-list.js';
 
 // Tempos de checkpoint gravados com a melhor volta. Valor inválido vira lista vazia.
-function readSplits(storage, trackId, wet) {
+function readSplits(storage, track, wet, best) {
   try {
-    const parsed = JSON.parse(readStored(storage, splitsKey(trackId, wet), []) ?? '[]');
-    return Array.isArray(parsed) ? parsed.map(Number) : [];
+    const parsed = JSON.parse(readStored(storage, splitsKey(track.id, wet)) ?? '[]');
+    return Array.isArray(parsed) && parsed.length === track.checkpoints.length - 1
+      && parsed.every((time, i) => Number.isFinite(time) && time > (parsed[i - 1] ?? 0) && time < best)
+      ? parsed : [];
   } catch {
     return [];
   }
@@ -150,7 +153,15 @@ export function makeTimer(track, storage, wet = false) {
   // O recorde vem do armazenamento de recordes (traçado × clima). Quem grava a volta é o jogo, em persistLap.
   let best = bestOf(loadRecords(storage), track.id, conditionOf(wet))?.time ?? 0;
   let start = null, next = 0, last = 0, record = false, invalid = false;
-  let lapSplits = [], lastSplit = null, bestSplits = readSplits(storage, track.id, wet);
+  let lapSplits = [], lastSplit = null, bestSplits = readSplits(storage, track, wet, best);
+  let lastResult = null, discarded = null;
+  function reportSector(index, elapsed, at, reference) {
+    const previousElapsed = lapSplits[index - 2] ?? 0;
+    const time = roundedSector(elapsed, previousElapsed).ms / 1000;
+    const delta = Number.isFinite(reference)
+      ? (elapsed - previousElapsed) - (reference - (bestSplits[index - 2] ?? 0)) : null;
+    lastSplit = {index, time, delta, at};
+  }
   function cross(gate, before, after) {
     const {point, tangent} = gate;
     const a = (before.x - point.x) * tangent.x + (before.z - point.z) * tangent.z;
@@ -166,15 +177,27 @@ export function makeTimer(track, storage, wet = false) {
     get best() { return best; }, get last() { return last; },
     get record() { return record; }, get invalid() { return invalid; },
     get lastSplit() { return lastSplit; },
+    get lastResult() { return lastResult; },
+    get discarded() { return discarded; },
     elapsed(time) { return start === null ? null : time - start; },
-    reset() { start = null; next = 0; record = false; invalid = false; lapSplits = []; lastSplit = null; },
+    reset() {
+      start = null; next = 0; record = false; invalid = false;
+      lapSplits = []; lastSplit = null; discarded = null;
+    },
     update(before, after, time, dt, offTrack) {
-      if (start !== null && offTrack) invalid = true;
+      if (start !== null && offTrack) {
+        invalid = true;
+        lastSplit = null;
+      }
       const finish = cross(track.checkpoints[0], before, after);
       if (finish !== null) {
         const crossingTime = time - dt * (1 - finish);
+        discarded = null;
         if (start !== null && next === track.checkpoints.length && !invalid) {
           last = crossingTime - start;
+          lastResult = {time:last, sectorEnds:[...lapSplits, last]};
+          // Compara com o recorde anterior antes de gravar os novos parciais.
+          reportSector(next, last, crossingTime, bestSplits.length ? best : null);
           record = !track.approximate && (!best || last < best);
           if (record) {
             best = last;
@@ -183,24 +206,20 @@ export function makeTimer(track, storage, wet = false) {
           }
         } else {
           record = false;
+          lastSplit = null;
+          if (start !== null) discarded = {at:crossingTime, reason:invalid ? 'off-track' : 'missing-sector'};
         }
         start = crossingTime;
         invalid = false;
         next = 1;
         lapSplits = [];
-        lastSplit = null;
-      } else if (start !== null && next < track.checkpoints.length) {
+      } else if (start !== null && !invalid && next < track.checkpoints.length) {
         const fraction = cross(track.checkpoints[next], before, after);
         if (fraction !== null) {
-          const split = time - dt * (1 - fraction) - start;
+          const at = time - dt * (1 - fraction);
+          const split = at - start;
+          reportSector(next, split, at, bestSplits[next - 1]);
           lapSplits[next - 1] = split;
-          const reference = bestSplits[next - 1];
-          lastSplit = {
-            index: next,
-            time: split,
-            delta: Number.isFinite(reference) ? split - reference : null,
-            at: time,
-          };
           next++;
         }
       }

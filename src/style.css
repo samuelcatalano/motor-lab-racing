@@ -607,6 +607,11 @@ kbd {
   box-shadow: var(--elev-1);
 }
 
+/* The current lap leads the timing group without expanding into the track view. */
+.timing > div:first-child strong {
+  font-size: clamp(1rem, 1.85vw, 1.45rem);
+}
+
 .timing > div {
   display: grid;
   gap: 4px;
@@ -631,7 +636,7 @@ kbd {
 
 #best { color: var(--accent); }
 
-#status {
+#status, #sector-status {
   width: fit-content;
   margin: 7px 0 0;
   padding: .44rem .6rem;
@@ -643,6 +648,18 @@ kbd {
 }
 
 #status:empty { margin: 0; padding: 0; border: 0; }
+.hud[data-invalid="true"] #status,
+.hud[data-discarded="true"] #status,
+#sector-status[data-delta="slower"] {
+  color: var(--status-error);
+  border-color: var(--status-error);
+}
+#sector-status {
+  color: var(--c-c0ccd7);
+  border-color: currentColor;
+  font-variant-numeric: tabular-nums;
+}
+#sector-status[data-delta="faster"] { color: var(--status-ok); }
 
 .telemetry {
   position: absolute;
@@ -676,6 +693,32 @@ kbd {
   color: var(--accent);
   font: 700 var(--text-2xs)/1 var(--digits);
   letter-spacing: .08em;
+}
+
+.pedal-telemetry {
+  position: absolute;
+  left: var(--edge);
+  bottom: var(--edge);
+  display: grid;
+  gap: 7px;
+  width: 148px;
+  padding: 10px 12px;
+  border-left: 2px solid var(--accent);
+  background: var(--c-0b1815f0);
+}
+.pedal-meter {
+  display: grid;
+  grid-template-columns: 1fr 50px;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font: 600 var(--text-2xs)/1 var(--digits);
+}
+.pedal-meter i { display: block; height: 5px; background: var(--c-555f69); }
+.pedal-meter b { display: block; width: 100%; height: 100%; background: var(--accent); scale: 0 1; transform-origin: left; }
+.pedal-meter:last-child b { background: var(--c-ffaaa2); }
+@media (max-width: 900px) and (pointer: coarse) {
+  .pedal-telemetry { display: none; }
 }
 
 #touch {

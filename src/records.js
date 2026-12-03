@@ -159,14 +159,15 @@ export function addLap(store, {track, wet, period = null, time, at = Date.now(),
   const next = structuredClone(store);
   const condition = conditionOf(wet);
   const value = validTime(time);
-  if (value === null || typeof track !== 'string' || !track) return {store, condition, lap: null, newBest: false};
+  if (value === null || typeof track !== 'string' || !track) return {store, condition, lap: null, newBest: false, previousBest: null};
   const entry = bucket(next, track, condition);
+  const previousBest = entry.best?.time ?? null;
   const lap = {time: value, at: Number.isFinite(at) ? at : null, period: PERIODS.includes(period) ? period : null};
   const newBest = !provisional && (!entry.best || value < entry.best.time);
   if (newBest) entry.best = lap;
   entry.laps = [lap, ...entry.laps].slice(0, LAP_LIMIT);
   entry.count += 1;
-  return {store: next, condition, lap, newBest};
+  return {store: next, condition, lap, newBest, previousBest};
 }
 
 // Grava uma volta no armazenamento. Usado pelo jogo ao fim de cada volta válida.

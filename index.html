@@ -39,6 +39,7 @@
             <label for="volume-ambient">Ambiente <input id="volume-ambient" type="range" min="0" max="1" step="0.01" value="1"></label>
           </div>
         </details>
+        <button id="results-trigger" type="button" aria-haspopup="dialog" aria-controls="lap-results" aria-expanded="false" hidden>Resultados</button>
         <button id="camera" type="button" aria-label="Câmera atual: Traseira próxima. Alternar câmera" hidden>Câmera: Traseira próxima</button>
         <button id="pause" type="button" hidden>Pausar</button>
       </div>
@@ -53,10 +54,15 @@
         </div>
         <p class="conditions-hud" id="conditions-hud"></p>
         <p id="status" role="status"></p>
+        <p id="sector-status" role="status" hidden></p>
       </div>
       <div class="telemetry">
         <canvas id="map" width="256" height="151" aria-label="Mapa do circuito"></canvas>
         <div class="speed"><strong id="speed">000</strong><span>km/h</span></div>
+      </div>
+      <div class="pedal-telemetry" aria-hidden="true">
+        <div class="pedal-meter"><span>Acelerador</span><i><b id="hud-throttle"></b></i></div>
+        <div class="pedal-meter"><span>Freio</span><i><b id="hud-brake"></b></i></div>
       </div>
     </section>
 
@@ -64,7 +70,7 @@
       <div class="panel">
         <p class="eyebrow" id="mode">Contra o relógio</p>
         <h1 id="title"><span class="race-title" translate="no">Motor Lab <em>Racing</em></span><span class="garage-title">Garagem</span><span class="pause-title">Corrida pausada</span></h1>
-        <p class="objective">Dê a volta mais rápida no traçado. Cruze a linha para começar o cronômetro.</p>
+        <p class="objective">Cruze a linha para iniciar sua volta.</p>
         <button id="track-card" class="track-card" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="track-dialog" disabled>
           <svg id="menu-map" class="track-card-map" viewBox="0 0 256 151" aria-hidden="true" focusable="false">
             <path id="menu-route" fill="none" stroke="currentColor" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"></path>
@@ -87,6 +93,11 @@
           <p id="menu-best" class="record-best">Sem volta registrada</p>
           <p id="record-last" class="record-last" hidden></p>
           <p id="record-goal" class="record-goal" hidden></p>
+          <details class="medal-details" id="medal-details">
+            <summary><span>Medalhas</span><strong id="medal-earned"></strong></summary>
+            <p id="medal-rule"></p>
+            <dl id="medal-targets" class="medal-targets"></dl>
+          </details>
           <details id="record-details" class="record-details">
             <summary>Detalhes da condição</summary>
             <p id="history-count" class="history-count"></p>
@@ -106,7 +117,7 @@
               <div class="loading-heading"><span class="loading-lamp" aria-hidden="true"></span><span id="loading-copy">Preparando a garagem…</span><span id="loading-value"></span></div>
               <div id="loading-track" class="loading-track" role="progressbar" aria-label="Progresso do carregamento" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-indeterminate="true"><span id="loading-progress"></span></div>
               <p id="loading-failure" class="loading-failure" hidden></p>
-              <p id="error-help" class="error-help" hidden>Este navegador não oferece WebGPU, que a cena 3D exige. Abra o jogo em uma versão recente do Chrome ou do Edge, em um computador, com aceleração por hardware ativada.</p>
+              <p id="error-help" class="error-help" hidden>O jogo precisa de WebGPU para desenhar a cena 3D. Use um navegador atualizado com aceleração por hardware ativada e tente novamente.</p>
               <div class="loading-actions">
                 <button id="retry" class="loading-retry" type="button" hidden>Tentar de novo</button>
                 <button id="reload" class="loading-retry" type="button" hidden>Recarregar jogo</button>
@@ -143,24 +154,56 @@
           <p id="conditions-effect" class="conditions-effect" aria-live="polite"></p>
         </div>
         <div class="menu-actions">
-          <button class="primary" id="start" type="button" disabled aria-keyshortcuts="Enter" aria-haspopup="dialog" aria-expanded="false" aria-controls="controls-dialog"><span class="primary-label">Entrar na pista</span><span class="primary-arrow" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h13M13 6l6 6-6 6"/></svg></span></button>
-          <button id="controls-trigger" class="controls-trigger" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="controls-dialog">
+          <button class="primary" id="start" type="button" disabled aria-keyshortcuts="Enter"><span class="primary-label">Entrar na pista</span><span class="primary-arrow" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h13M13 6l6 6-6 6"/></svg></span></button>
+          <button id="controls-trigger" class="controls-trigger" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="controls-dialog" aria-keyshortcuts="F1">
             <svg class="controls-trigger-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="2.75" y="5" width="18.5" height="14" rx="2"/><path d="M6.5 9h2m3 0h2m3 0h1m-11 4h2m3 0h2m3 0h1m-11 3h10"/></svg>
             <span>Controles de pilotagem</span>
             <svg class="controls-trigger-arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 5l7 7-7 7"/></svg>
           </button>
+          <div id="first-visit-tip" class="first-visit-tip" hidden>
+            <p>Quando o sinal abrir, acelere com <kbd>W</kbd> ou <kbd aria-label="seta para cima">↑</kbd>. <kbd>F1</kbd> abre o guia de pilotagem.</p>
+            <button id="first-visit-dismiss" type="button" aria-label="Entendi, dispensar a dica de primeira visita">Entendi</button>
+          </div>
           <button id="restart" type="button" hidden>
             <svg class="pause-action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 7v5h-5M19.3 12a7.5 7.5 0 1 1-2-5.1L20 7"/></svg>
             <span>Nova sessão</span>
+          </button>
+          <button id="photo-trigger" type="button" aria-controls="photo-mode" hidden>
+            <svg class="pause-action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7h4l2-3h4l2 3h4v13H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+            <span>Modo fotografia</span>
           </button>
           <button id="return-garage" type="button" hidden>
             <svg class="pause-action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m3 10 9-7 9 7v10h-6v-6H9v6H3z"/><path d="M7 10h10"/></svg>
             <span>Voltar à garagem</span>
           </button>
+          <div class="render-quality">
+            <label for="render-quality">Resolução da pista</label>
+            <select id="render-quality">
+              <option value="high">Alto · 100%</option>
+              <option value="balanced">Equilibrado · 80%</option>
+              <option value="performance">Desempenho · 65%</option>
+              <option value="auto">Automático · 65–100%</option>
+            </select>
+            <output id="render-scale" for="render-quality" hidden></output>
+          </div>
         </div>
         <p class="pause-hint"><kbd>Esc</kbd> para retomar</p>
         </div>
       </div>
+    </section>
+
+    <section id="photo-mode" class="photo-mode" aria-labelledby="photo-title" hidden>
+      <h2 id="photo-title">Modo fotografia</h2>
+      <div class="photo-sliders">
+        <label>Órbita <input id="photo-orbit" type="range" min="-180" max="180" value="35"></label>
+        <label>Inclinação <input id="photo-height" type="range" min="10" max="65" value="19"></label>
+        <label>Distância <input id="photo-distance" type="range" min="2.7" max="11" step=".1" value="4.4"></label>
+      </div>
+      <div class="photo-actions">
+        <button id="photo-close" type="button">Voltar à pausa</button>
+        <button id="photo-save" class="primary" type="button">Salvar PNG</button>
+      </div>
+      <p id="photo-status" role="status"></p>
     </section>
 
     <div id="touch" role="group" aria-label="Controles de pilotagem" hidden>
@@ -183,6 +226,31 @@
       </div>
     </section>
   </main>
+  <dialog id="lap-results" class="controls-dialog lap-results-dialog" aria-labelledby="lap-results-title" aria-describedby="lap-results-context">
+    <div class="controls-dialog-body">
+      <header class="controls-dialog-head">
+        <div>
+          <h2 id="lap-results-title">Resultado da volta</h2>
+          <p id="lap-results-context"></p>
+        </div>
+        <form method="dialog"><button type="submit" autofocus>Fechar</button></form>
+      </header>
+      <div class="lap-results-overview">
+        <p class="lap-results-time"><span>Tempo da volta</span><strong id="lap-results-total"></strong></p>
+        <dl>
+          <div><dt>Recorde anterior</dt><dd id="lap-results-reference"></dd></div>
+          <div><dt>Diferença</dt><dd id="lap-results-delta"></dd></div>
+          <div><dt>Medalha da volta</dt><dd id="lap-results-medal"></dd></div>
+        </dl>
+      </div>
+      <p id="lap-results-note" hidden></p>
+      <table class="lap-results-sectors">
+        <caption>Parciais por setor</caption>
+        <thead><tr><th scope="col">Setor</th><th scope="col">Tempo</th><th scope="col">Acumulado</th></tr></thead>
+        <tbody id="lap-results-rows"></tbody>
+      </table>
+    </div>
+  </dialog>
   <dialog id="track-dialog" class="track-dialog" aria-labelledby="track-dialog-title">
     <div class="track-dialog-body">
       <header class="track-dialog-head">

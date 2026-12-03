@@ -199,7 +199,11 @@ export async function loadWorkshopProps(manager) {
   // Material com iridescência: o reflexo colorido do óleo sobre a água.
   // Em ângulo rasante o Fresnel reflete as tiras de luz do teto e a poça vira uma mancha branca: o reflexo é
   // reduzido e a superfície fica um pouco mais difusa.
-  const oil = new THREE.MeshPhysicalMaterial({color: 0x050608, roughness: .14, metalness: 0, envMapIntensity: .2, iridescence: .6, iridescenceIOR: 1.35, iridescenceThicknessRange: [250, 700]});
+  const oil = new THREE.MeshPhysicalMaterial({
+    color: 0x050608, roughness: .14, metalness: 0, envMapIntensity: .2,
+    iridescence: .6, iridescenceIOR: 1.35,
+    iridescenceThicknessMinimum: 250, iridescenceThicknessMaximum: 700,
+  });
   for (const [x, z, radius, seed] of [[-4.2, -.9, .18, 21]]) {
     const geometry = new THREE.CircleGeometry(radius, 24);
     const rng = seeded(seed);
