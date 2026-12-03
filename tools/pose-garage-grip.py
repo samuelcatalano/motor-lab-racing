@@ -1,7 +1,7 @@
 """Author the garage-only hand pose with Blender, preserving the race source.
 
 Run from this checkout: blender --background --python tools/pose-garage-grip.py
-Outputs: .local-assets/garage-grip.blend and public/assets/kart/garage-kart.glb.
+Outputs: .local-assets/garage-grip.blend and .local-assets/garage-kart-candidate.glb.
 The editable .blend retains the original UVs, materials and skinned rig.
 Coordinates are Blender metres; the wheel section is measured from ImportedSteering.
 """
@@ -306,4 +306,4 @@ rig['garageGripAuthored']=True
 rig['gripAuthoring']='Blender: closed finger bones, opposed inner thumbs; original cockpit asset retained'
 print('CONTACT',contact_count,'max adjustment meters',maximum_correction)
 bpy.ops.wm.save_as_mainfile(filepath=str(ROOT/'.local-assets/garage-grip.blend'))
-bpy.ops.export_scene.gltf(filepath=str(ROOT/'public/assets/kart/garage-kart.glb'),export_format='GLB',export_extras=True,export_animations=False,export_cameras=False,export_lights=False)
+bpy.ops.export_scene.gltf(filepath=str(ROOT/'.local-assets/garage-kart-candidate.glb'),export_format='GLB',export_extras=True,export_animations=False,export_cameras=False,export_lights=False)

@@ -33,19 +33,15 @@ O catálogo fica em `src/track.js`. Um traçado define ID, nome, largura, sement
 
 O grid e a torre dos boxes fazem parte do primeiro trecho de avaliação. O asfalto e o céu carregam como arquivos locais durante a inicialização. As fontes e licenças estão em `public/assets/vale-do-cedro/SOURCES.md`.
 
-O modelo autoral de produção — kart, piloto e materiais — vem de `go-kart/source/go-kart-assembled.blend`. O GLB carregado pelo jogo fica em `public/assets/kart/kart-body.glb` e usa o nível hero, com cerca de 90 mil triângulos. Para reconstruzir e publicar esse asset:
+## Kart publicado
 
-```sh
-blender -b --python go-kart/scripts/package.py -- --output-root /tmp/go-kart-package
-cp /tmp/go-kart-package/production/go-kart-hero.glb public/assets/kart/kart-body.glb
-npm run build
-```
+A garagem e a pista carregam `public/assets/kart/m10-kart.glb`. O GLB versionado reúne a carenagem, a pintura nº 6, os pneus e o decalque traseiro da M10 com o piloto, o capacete e o volante autorais de `go-kart/source/go-kart-assembled.blend` e pedais modelados para esse cockpit. `npm run build` copia o GLB para `dist/assets/kart/`, de onde o GitHub Pages o publica. O modelo autoral anterior, `kart-body.glb`, é o fallback da pista.
 
-A simulação usa a mesma geometria de colisão e posição das rodas. Se o GLB não carregar, o jogo usa a versão anterior do modelo para que a sessão continue disponível.
+Os GLBs anteriores da pista e da garagem estão preservados em `.local-assets/mixamo-kart-race.glb` e `.local-assets/garage-kart-original.glb`, fora dos arquivos publicados na build.
 
 ## Kart enviado para teste local
 
-O servidor local usa os modelos privados em `.local-assets/kart-local/race.glb` e `.local-assets/kart-local/garage.glb` quando estão disponíveis. A M10 aprovada ocupa esses dois caminhos neste checkout. Cada caminho tem fallback para o GLB anterior. As cópias de backup ficam em `.local-assets/kart-local/backup/`. A pasta `kart-local` é ignorada pelo Git e serve a adaptação apenas por loopback. A build estática continua usando os GLBs versionados.
+No servidor de desenvolvimento, `localhost` e `127.0.0.1` usam os modelos de `.local-assets/kart-local/race.glb` e `.local-assets/kart-local/garage.glb` quando existem. Um checkout novo usa automaticamente a M10 publicada. A pasta `kart-local` é ignorada pelo Git. `npm run preview` apresenta a build de produção.
 
 O [Go Kart de GRIP420](https://sketchfab.com/3d-models/go-kart-db54b705c0e546229fb43c55d7e7ad3f) tem licença [CC BY-NC-ND 4.0](https://creativecommons.org/licenses/by-nc-nd/4.0/). Para preparar a cópia local com o piloto posicionado e as articulações de direção:
 
@@ -65,11 +61,9 @@ O terceiro argumento opcional é o [Rally Driver Character de 3dUVpro](https://s
 blender --background --python-exit-code 1 --python tools/build-kart.py -- /caminho/para/go_kart.glb /caminho/para/racing_helmet_-_sc04tm.glb /caminho/para/rally_driver_character.glb
 ```
 
-Use `?kart=importado` em `localhost` ou `127.0.0.1` para abrir `.local-assets/go-kart-fitted.glb`, tanto no servidor de desenvolvimento quanto no preview. A pasta é ignorada pelo Git e a build estática inclui o GLB Racer usado no jogo e o modelo autoral de fallback.
-
 ## Prévia do piloto Racer
 
-O jogo local carrega o **Racer** do Mixamo no `go_kart.glb` quando a prévia está disponível. A combinação também pode ser selecionada explicitamente com `?piloto=mixamo`. A prévia usa a malha, o esqueleto e as texturas do FBX oficial. Ela acrescenta a pose sentada, as cores do Motor Lab e o vínculo das mãos com o volante. [Adobe Mixamo FAQ](https://helpx.adobe.com/creative-cloud/faq/mixamo-faq.html)
+A prévia local com o **Racer** usa a malha, o esqueleto e as texturas do FBX oficial. Ela acrescenta a pose sentada, as cores do Motor Lab e o vínculo das mãos com o volante. [Adobe Mixamo FAQ](https://helpx.adobe.com/creative-cloud/faq/mixamo-faq.html)
 
 Para reconstruir a prévia, passe o GLB do kart e o FBX baixado pelo Mixamo ao Blender:
 

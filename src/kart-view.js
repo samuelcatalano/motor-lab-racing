@@ -148,11 +148,14 @@ function buildWheel(group, side, front, materials) {
 }
 
 const localHosts = new Set(['localhost', '127.0.0.1', '[::1]']);
+const productionKart = 'assets/kart/m10-kart.glb';
 const importedWheelNames = ['FrontLeftWheel', 'FrontRightWheel', 'RearLeftWheel', 'RearRightWheel'];
 
-async function loadMixamoKart(loader, onProgress = () => {}) {
-  const asset = localHosts.has(window.location.hostname)
-    ? '__mixamo-kart.glb' : 'assets/kart/mixamo-kart.glb';
+function useLocalKart() {
+  return import.meta.env.DEV && localHosts.has(window.location.hostname);
+}
+
+async function loadRaceKart(loader, asset, onProgress) {
   const url = import.meta.env.BASE_URL + asset;
   loader.manager.itemStart(url);
   try {
@@ -189,14 +192,11 @@ async function loadMixamoKart(loader, onProgress = () => {}) {
     }
     onProgress({stage:'kart-parse'});
     const { scene } = await loader.parseAsync(modelBytes.buffer, '');
-    const steering = scene.getObjectByName('ImportedSteering');
-    if (scene.getObjectByName('LippiRig')?.userData.assetSource !== 'Adobe Mixamo Racer') {
-      throw new Error('O kart Mixamo não contém o piloto Racer');
-    }
+    const steering = scene.getObjectByName('KartSteering') ?? scene.getObjectByName('ImportedSteering');
     if (!steering?.userData.steeringAxis ||
         !(scene.getObjectByName('DriverArms') || scene.getObjectByName('RigSpine')) ||
         importedWheelNames.some(name => !scene.getObjectByName(name))) {
-      throw new Error('O kart local não contém as articulações esperadas');
+      throw new Error('O kart de pista não contém as articulações esperadas');
     }
     return scene;
   } catch (error) {
@@ -209,9 +209,16 @@ async function loadMixamoKart(loader, onProgress = () => {}) {
 
 export async function loadGarageKartBody(manager) {
   try {
-    const { scene } = await new GLTFLoader(manager).loadAsync(
-      import.meta.env.BASE_URL + 'assets/kart/garage-kart.glb',
-    );
+    const loader = new GLTFLoader(manager);
+    let scene;
+    if (useLocalKart()) {
+      try {
+        ({scene} = await loader.loadAsync(import.meta.env.BASE_URL + '__garage-kart.glb'));
+      } catch {
+        // A clean checkout can use the same kart as the published game.
+      }
+    }
+    scene ??= (await loader.loadAsync(import.meta.env.BASE_URL + productionKart)).scene;
     const authoredGrip = scene.userData.garageGripAuthored === true ||
       scene.getObjectByName('LippiRig')?.userData.garageGripAuthored === true;
     const steering = scene.getObjectByName('ImportedSteering') ?? scene.getObjectByName('KartSteering');
@@ -233,10 +240,17 @@ export async function loadGarageKartBody(manager) {
 export async function loadKartBody(manager, onProgress = () => {}) {
   const loader = new GLTFLoader(manager);
   let scene;
+  if (useLocalKart()) {
+    try {
+      scene = await loadRaceKart(loader, '__mixamo-kart.glb', onProgress);
+    } catch (error) {
+      console.warn('Kart local indisponível', error);
+    }
+  }
   try {
-    scene = await loadMixamoKart(loader, onProgress);
+    scene ??= await loadRaceKart(loader, productionKart, onProgress);
   } catch (error) {
-    console.warn('Kart Mixamo indisponível', error);
+    console.warn('Kart M10 indisponível', error);
   }
   try {
     scene ??= (await loader.loadAsync(

@@ -7,7 +7,7 @@ import {buildKart} from '../src/kart-view.js';
 import {installCanvasDocument} from './canvas-fixture.js';
 
 test('garage grip keeps wrists near neutral, mirrors both hands and keeps palms on the rim', async () => {
-  const bytes = await readFile(new URL('../public/assets/kart/garage-kart.glb', import.meta.url));
+  const bytes = await readFile(new URL('../.local-assets/garage-kart-original.glb', import.meta.url));
   const loader = new GLTFLoader();
   loader.register(() => ({name:'geometry-only', loadTexture:() => Promise.resolve(null)}));
   const {scene:body} = await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '');
