@@ -3,7 +3,7 @@ import {attribute, min, mix, step, texture, uv, vec3} from 'three/tsl';
 import { random } from './surfaces.js';
 import { addSkidMarks } from './skid-marks.js';
 
-const capacity = 64;
+const capacity = 80;
 
 function wispMap() {
   const canvas = document.createElement('canvas');
@@ -47,7 +47,8 @@ export function addTireTrail(scene, track, rearWheels) {
   const material = new T.MeshBasicNodeMaterial({transparent:true,depthWrite:false,side:T.DoubleSide});
   const sprite=texture(wisp,uv());
   const smokeTint=mix(vec3(.67,.70,.72),vec3(.55,.43,.29),min(attribute('kind'),1));
-  material.colorNode=mix(smokeTint,vec3(.58,.72,.81),step(1.5,attribute('kind'))).mul(sprite.rgb);
+  const wetTint=mix(smokeTint,vec3(.58,.72,.81),step(1.5,attribute('kind')));
+  material.colorNode=mix(wetTint,vec3(.76,.70,.57),step(2.5,attribute('kind'))).mul(sprite.rgb);
   material.opacityNode=sprite.a.mul(attribute('density'));
   const cloud = new T.Mesh(geometry, material);
   cloud.frustumCulled = false;
@@ -59,28 +60,35 @@ export function addTireTrail(scene, track, rearWheels) {
   const contacts = rearWheels.map(() => new T.Vector2());
   const particles = Array.from({length:capacity}, () => ({age:0, life:0}));
   const rng = random(119);
-  let next = 0, carry = 0;
+  const center=new T.Vector3(), right=new T.Vector3(), up=new T.Vector3();
+  const baseRight=new T.Vector3(1,0,0), baseUp=new T.Vector3(0,1,0);
+  const rotatedRight=new T.Vector3(), rotatedUp=new T.Vector3();
+  const corners=Array.from({length:4},()=>new T.Vector3());
+  let next = 0, carry = 0, gravelCarry = 0;
   function spawn(kart, fx, fz, kind, contact, side) {
     const particle = particles[next];
     next = (next + 1) % capacity;
+    const water = kind === 2, gravel = kind === 3;
     Object.assign(particle, {
-      age:0, life:kind === 2 ? .34 + rng() * .36 : .46 + rng() * .43,
+      age:0, life:gravel ? .24 + rng() * .18 : water ? .22 + rng() * .20 : .46 + rng() * .43,
       x:contact.x,
       z:contact.y,
       y:.14,
-      vx:kart.vx * .13 - fx * .35 - side * fz * .62 + (rng() - .5) * .72,
-      vz:kart.vz * .13 - fz * .35 + side * fx * .62 + (rng() - .5) * .72,
+      vx:kart.vx * .13 - fx * (gravel ? .55 : .35) - side * fz * (gravel ? 1.05 : .62) + (rng() - .5) * .72,
+      vz:kart.vz * .13 - fz * (gravel ? .55 : .35) + side * fx * (gravel ? 1.05 : .62) + (rng() - .5) * .72,
+      vy:gravel ? .9 + rng() * 1.25 : water ? .65 + rng() * .75 : .62,
+      rotation:gravel ? rng() * Math.PI * 2 : 0,
       kind,
     });
   }
   return {
     reset() {
       for (const particle of particles) particle.life = 0;
-      carry = 0;
+      carry = gravelCarry = 0;
       marks.reset();
     },
     update(kart, dt, camera) {
-      const {smoke = 0, dust = 0, spray = 0} = kart;
+      const {smoke = 0, dust = 0, spray = 0, gravel = 0} = kart;
       const kind = spray > 0 ? 2 : Number(dust > smoke);
       const effectDensity = Math.max(smoke, dust, spray);
       carry += effectDensity * dt * (kind === 2 ? 49 : 34);
@@ -97,6 +105,13 @@ export function addTireTrail(scene, track, rearWheels) {
         }
         carry--;
       }
+      gravelCarry += gravel * dt * 24;
+      while (gravelCarry >= 1) {
+        for (let i = 0; i < contacts.length; i++) {
+          spawn(kart, fx, fz, 3, contacts[i], -Math.sign(rearWheels[i].x));
+        }
+        gravelCarry--;
+      }
       let count = 0;
       for (const particle of particles) {
         if (particle.age >= particle.life) continue;
@@ -104,16 +119,26 @@ export function addTireTrail(scene, track, rearWheels) {
         if (particle.age >= particle.life) continue;
         particle.x += dt * particle.vx;
         particle.z += dt * particle.vz;
-        particle.y += dt * .62;
+        if (particle.kind === 2) particle.vy -= dt * 3.2;
+        else if (particle.kind === 3) particle.vy -= dt * 4.2;
+        particle.y += dt * particle.vy;
         const phase = particle.age / particle.life;
-        const water = particle.kind === 2;
-        const size=(water ? .23 : .35)+phase*1.08;
-        const alpha=Math.min(1,phase*32)*(1-phase)**1.18*(water?.67:.53);
-        const center=new T.Vector3(particle.x,particle.y,particle.z);
-        const right=new T.Vector3(1,0,0).applyQuaternion(camera.quaternion).multiplyScalar(size*.5);
-        const up=new T.Vector3(0,1,0).applyQuaternion(camera.quaternion).multiplyScalar(size*.5);
-        const corners=[center.clone().sub(right).sub(up),center.clone().add(right).sub(up),
-          center.clone().sub(right).add(up),center.clone().add(right).add(up)];
+        const water = particle.kind === 2, gravel = particle.kind === 3;
+        const size=gravel ? .10 + phase * .13 : water ? .09 + phase * .24 : .35 + phase * 1.08;
+        const width=gravel ? size * .72 : water ? size * .82 : size;
+        const height=gravel ? size * 1.38 : water ? size * 1.24 : size;
+        const alpha=gravel ? .86 * (1-phase)**1.4
+          : Math.min(1,phase*32)*(1-phase)**1.18*(water?.78:.53);
+        center.set(particle.x,particle.y,particle.z);
+        right.copy(baseRight).applyQuaternion(camera.quaternion);
+        up.copy(baseUp).applyQuaternion(camera.quaternion);
+        const cosine=Math.cos(particle.rotation), sine=Math.sin(particle.rotation);
+        rotatedRight.copy(right).multiplyScalar(cosine).addScaledVector(up,sine).multiplyScalar(width*.5);
+        rotatedUp.copy(up).multiplyScalar(cosine).addScaledVector(right,-sine).multiplyScalar(height*.5);
+        corners[0].copy(center).sub(rotatedRight).sub(rotatedUp);
+        corners[1].copy(center).add(rotatedRight).sub(rotatedUp);
+        corners[2].copy(center).sub(rotatedRight).add(rotatedUp);
+        corners[3].copy(center).add(rotatedRight).add(rotatedUp);
         for(let corner=0;corner<4;corner++) {
           positions.setXYZ(count*4+corner,corners[corner].x,corners[corner].y,corners[corner].z);
           densityAttribute.setX(count*4+corner,alpha);

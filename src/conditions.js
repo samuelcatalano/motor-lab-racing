@@ -4,12 +4,21 @@ export const times = {
   night: { hour:'21:30', sun:[-.66, -.30, .72], color:0xc4dbff, power:0, sky:0x91b3eb, fill:.49, ambient:.09, phase:2, lamps:1 },
 };
 
-export function surfaceWeather(wetness, grass) {
+const surfaceProfiles = {
+  asphalt: {brake:1, brakeWet:.36, grip:10, gripWet:.47, drag:.105, dragWet:.035},
+  kerb: {brake:.99, brakeWet:.39, grip:9.2, gripWet:.45, drag:.13, dragWet:.05},
+  gravel: {brake:.78, brakeWet:.50, grip:2.8, gripWet:.28, drag:1.18, dragWet:.22},
+  grass: {brake:1, brakeWet:.49, grip:4, gripWet:.35, drag:.85, dragWet:.17},
+};
+
+export function surfaceWeather(wetness, surface = 'asphalt') {
+  if (typeof surface === 'boolean') surface = surface ? 'grass' : 'asphalt';
+  const profile = surfaceProfiles[surface] ?? surfaceProfiles.asphalt;
   return {
-    // Rain lengthens braking and lets lateral speed decay more slowly.
-    brake:1 - wetness * (grass ? .49 : .36),
+    // The weather scales each zone's base response without changing the surface order.
+    brake:profile.brake - wetness * profile.brakeWet,
     yaw:1 - wetness * .26,
-    grip:(grass ? 4 : 10) * (1 - wetness * (grass ? .35 : .47)),
-    drag:(grass ? .85 : .105) + wetness * (grass ? .17 : .035),
+    grip:profile.grip * (1 - wetness * profile.gripWet),
+    drag:profile.drag + wetness * profile.dragWet,
   };
 }

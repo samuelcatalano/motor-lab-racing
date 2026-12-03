@@ -1,9 +1,11 @@
 import * as T from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { buildKart, loadGarageKartBody, loadKartBody } from './kart-view.js';
 import { spawn } from './drive.js';
 import { cockpitFov, helmetLayer, makeCockpit } from './cockpit.js';
 import { random, surfaceMaps } from './surfaces.js';
+import { gravelOuterOffset } from './track-surfaces.js';
 import { loadTrackFinishes, gridMarkings } from './track-finishes.js';
 import { addWoodland } from './woodland.js';
 import { addValeLandmarks, valeLandmarkClearings, inValeLandmarkClearing } from './vale-landmarks.js';
@@ -19,14 +21,18 @@ import { createGaragePreview } from './garage-view.js';
 import { loadWorkshopProps } from './workshop-props.js';
 import { createWebGpuRenderer } from './webgpu-renderer.js';
 import {
-  abs, attribute, cameraPosition, clamp, dFdx, dFdy, dot, exp, float, floor, fract, fwidth,
-  length, materialColor, materialEmissive, materialNormal, materialRoughness,
-  max, mix, normalize, positionLocal, pow, smoothstep, sin, texture, uniform, uv,
-  vec2, vec3,
+  abs, attribute, cameraPosition, clamp, dFdx, dFdy, dot, emissive, exp, float, floor, fract, fwidth,
+  length, materialColor, materialEmissive, materialNormal, materialRoughness, max, mix, mrt,
+  normalize, output, pass, positionLocal, pow, smoothstep, sin, texture, uniform, uv, vec2, vec3,
 } from 'three/tsl';
 
 const material = (color, roughness = .8, metalness = 0) =>
   new T.MeshStandardMaterial({color, roughness, metalness});
+function wetSurface(mat, wetness, tint, colorMix, roughness, roughnessMix) {
+  mat.colorNode = materialColor.mul(mix(vec3(1), tint, wetness.mul(colorMix)));
+  mat.roughnessNode = mix(materialRoughness, float(roughness), wetness.mul(roughnessMix));
+  return mat;
+}
 const box = (parent, mat, size, position) => {
   const mesh = new T.Mesh(new T.BoxGeometry(...size), mat);
   mesh.position.set(...position);
@@ -61,7 +67,39 @@ function ribbon(scene, track, mat, a, b, y, from = 0, to = 1, steps = track.coun
   scene.add(mesh);
   return mesh;
 }
-function terrain(scene, track, anisotropy, forest, grassMaps, photoHorizon) {
+function beveledKerb(group, track, mat, curb, steps) {
+  const positions = [], uv = [], indices = [];
+  // Keep signed offsets ascending on both sides so the ribbon faces upward.
+  const offsets = curb.side > 0
+    ? [curb.innerOffset, curb.innerOffset + .065, curb.outerOffset - .065, curb.outerOffset]
+    : [-curb.outerOffset, -(curb.outerOffset - .065), -(curb.innerOffset + .065), -curb.innerOffset];
+  const heights = [.008, .033, .033, .008];
+  const metres = (curb.to - curb.from) * track.length;
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps, progress = T.MathUtils.lerp(curb.from, curb.to, t);
+    for (let j = 0; j < offsets.length; j++) {
+      const {point} = track.at(progress, offsets[j]);
+      positions.push(point.x, heights[j], point.z);
+      uv.push(j / (offsets.length - 1), t * metres / 2);
+    }
+    if (i === steps) continue;
+    const row = i * offsets.length;
+    for (let j = 0; j < offsets.length - 1; j++) {
+      const a = row + j, b = row + j + 1, c = row + offsets.length + j, d = c + 1;
+      indices.push(a, b, c, b, d, c);
+    }
+  }
+  const geometry = new T.BufferGeometry();
+  geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  const mesh = new T.Mesh(geometry, mat);
+  mesh.receiveShadow = true;
+  group.add(mesh);
+  return mesh;
+}
+function terrain(scene, track, anisotropy, forest, grassMaps, photoHorizon, wetness) {
   const rng = random(track.seed);
   const groundMaps = grassMaps ?? surfaceMaps([91, 109, 61], track.seed, 45, anisotropy);
   const repeats = grassMaps ? 550 / 1.4 : 112;
@@ -70,13 +108,13 @@ function terrain(scene, track, anisotropy, forest, grassMaps, photoHorizon) {
     map.repeat.setScalar(repeats);
     map.anisotropy = anisotropy;
   }
-  const grass = new T.MeshStandardMaterial({
+  const grass = wetSurface(new T.MeshStandardNodeMaterial({
     ...groundMaps,
-    bumpScale: .047,
-    normalScale: new T.Vector2(.58, .58),
+    bumpScale: .055,
+    normalScale: new T.Vector2(.62, .62),
     roughness: .98,
     vertexColors: true,
-  });
+  }), wetness, vec3(.78,.83,.84), .32, .86, .62);
   const meadow = new T.PlaneGeometry(550, 550, 140, 140).rotateX(-Math.PI / 2);
   const meadowPositions = meadow.attributes.position;
   const grassColors = [];
@@ -135,7 +173,7 @@ function terrain(scene, track, anisotropy, forest, grassMaps, photoHorizon) {
   if (forest) addWoodland(scene, track, forest);
   else addFallbackTrees(scene, track, rng);
 
-  addVerge(scene, track, rng);
+  addVerge(scene, track, rng, wetness);
 }
 
 function addFallbackTrees(scene, track, rng) {
@@ -190,7 +228,7 @@ function addFallbackTrees(scene, track, rng) {
   scene.add(bark, leaf);
 }
 
-function addVerge(scene, track, rng) {
+function addVerge(scene, track, rng, wetness) {
   const obj = new T.Object3D();
   const grassBlades = new T.BufferGeometry();
   const blades = [];
@@ -206,50 +244,42 @@ function addVerge(scene, track, rng) {
   }
   grassBlades.setAttribute('position', new T.Float32BufferAttribute(blades, 3));
   grassBlades.computeVertexNormals();
-  const bladeMaterial = new T.MeshStandardMaterial({color:0xffffff, side:T.DoubleSide, roughness:1});
+  const bladeMaterial = wetSurface(new T.MeshStandardNodeMaterial({
+    color:0xffffff, side:T.DoubleSide, roughness:1,
+  }), wetness, vec3(.76,.82,.82), .24, .9, .5);
   const verge = new T.InstancedMesh(grassBlades, bladeMaterial, 4800);
-  const traps = gravelZones(track);
   for (let i = 0; i < verge.count; i++) {
     const offset = (track.width / 2 + .61 + rng() ** 1.5 * 5) * (i % 2 ? -1 : 1);
     const progress = rng();
     const {point} = track.at(progress, offset);
     obj.position.copy(point);
     obj.rotation.y = rng() * Math.PI * 2;
-    // Sem tufos de grama dentro da caixa de brita.
-    const inTrap = traps.some(zone => zone.side === Math.sign(offset) && inZone(zone, progress));
-    obj.scale.setScalar(inTrap ? 0 : .27 + rng() * .60);
+    // A vegetação ocupa apenas posições classificadas como grama pelo campo compartilhado.
+    const isGrass = track.surfaces.classify(progress, offset) === 'grass';
+    const runoffDepth = T.MathUtils.clamp((Math.abs(offset) - track.width / 2 - .61) / 5, 0, 1);
+    const bladeScale = (.24 + rng() * .52) * (.86 + runoffDepth * .14);
+    obj.scale.setScalar(isGrass ? bladeScale : 0);
     obj.updateMatrix();
     verge.setMatrixAt(i, obj.matrix);
-    verge.setColorAt(i, new T.Color().setHSL(.22 + rng() * .045, .25 + rng() * .18, .14 + rng() * .10));
+    verge.setColorAt(i, new T.Color().setHSL(
+      .22 + rng() * .045 + runoffDepth * .012,
+      .25 + rng() * .18,
+      .14 + rng() * .10 + runoffDepth * .018,
+    ));
   }
   verge.receiveShadow = true;
   scene.add(verge);
 }
-// gravelStacks: pilhas da borda das caixas de brita. A pilha fixa da zebra que cairia
-// a menos de 1,5 m de uma delas (ou dentro da brita) é descartada para não sobrepor.
-function tireBarriers(scene, track, tyres, gravelStacks = []) {
-  const stacks = [...gravelStacks];
-  for (const [from, to] of track.curbs ?? []) {
-    const middle = (from + to) / 2;
-    const a = track.at(middle - .009).tangent;
-    const b = track.at(middle + .009).tangent;
-    const side = a.x * b.z - a.z * b.x > 0 ? -1 : 1;
-    const span = Math.min((to - from) * .54, 26 / track.length);
-    const count = Math.ceil(span * track.length / .67);
-    for (let i = 0; i < count; i++) {
-      const progress = middle - span / 2 + (i + .5) * span / count;
-      const {point} = track.at(progress, side * (track.width / 2 + 6.56));
-      if (gravelStacks.every(other => other.distanceToSquared(point) > 2.25)) stacks.push(point);
-    }
-  }
+function tireBarriers(scene, track, tyres) {
+  const stacks = track.surfaces.barriers.filter(barrier => barrier.kind === 'tire');
   if (!stacks.length) return;
   // Camada de baixo: pneu hard. Camada de cima: medium e soft alternados por grupo de cinco pilhas.
   tyres.hard.geometry.computeBoundingBox();
   const width = tyres.hard.geometry.boundingBox.max.y * 2;
   const groups = {hard: [], medium: [], soft: []};
-  stacks.forEach((point, i) => {
-    groups.hard.push([point, width / 2]);
-    groups[Math.floor(i / 5) % 2 ? 'soft' : 'medium'].push([point, width * 1.5]);
+  stacks.forEach((barrier, i) => {
+    groups.hard.push([barrier.point, width / 2]);
+    groups[Math.floor(i / 5) % 2 ? 'soft' : 'medium'].push([barrier.point, width * 1.5]);
   });
   const obj = new T.Object3D();
   for (const [name, placements] of Object.entries(groups)) {
@@ -336,9 +366,10 @@ export function roadMaterial(track, anisotropy, road, roadDetail, wetness, rainC
   );
   const seep = roadNoise(terrain.mul(vec2(.21, .51))).mul(.67)
     .add(roadNoise(roadPosition.mul(1.12)).mul(.33));
-  const pool = smoothstep(.42, .69, seep.add(shoulder.mul(.08)));
-  const wetAmount = clamp(float(.36).add(pool.mul(.49))
-    .add(smoothstep(.45, .90, spots).mul(.15)), .36, 1);
+  // Keep a damp sheen across the lane, with sharper, more reflective local puddles.
+  const pool = smoothstep(.39, .72, seep.add(shoulder.mul(.10)));
+  const wetAmount = clamp(float(.24).add(pool.mul(.64))
+    .add(smoothstep(.48, .90, spots).mul(.12)), .24, 1);
   const water = wetness.mul(wetAmount);
   colorFactor = colorFactor.mul(mix(vec3(1), vec3(.49, .55, .61), water));
 
@@ -369,16 +400,17 @@ export function roadMaterial(track, anisotropy, road, roadDetail, wetness, rainC
     let streak = exp(sideways.mul(sideways).mul(float(5700).add(reflectionGrain.mul(6200))).negate()
       .sub(vertical.mul(vertical).mul(float(31).add(reflectionGrain.mul(23)))));
     streak = streak.mul(float(1).sub(smoothstep(27,63,distanceToLamp)));
-    sheen = sheen.add(vec3(.52,.66,.85).mul(streak)
-      .mul(float(.17).add(reflectionGrain.mul(.24))).mul(water).mul(water));
+    sheen = sheen.add(vec3(.56,.69,.92).mul(streak)
+      .mul(float(.14).add(reflectionGrain.mul(.28)))
+      .mul(float(.38).add(pool.mul(.62))).mul(water).mul(water));
   }
   sheen = sheen.mul(reflections.lampReflectionNode);
 
   asphalt.colorNode = materialColor.mul(colorFactor);
   asphalt.roughnessNode = mix(
     clamp(materialRoughness.mul(.77).add(.13).add(spots.mul(.09)).sub(polished.mul(.13)), .55, .99),
-    float(.15).add(spots.mul(.10)).sub(pool.mul(.025)),
-    water.mul(.94),
+    float(.105).add(spots.mul(.10)).sub(pool.mul(.035)),
+    water.mul(.96),
   );
   asphalt.normalNode = normalize(materialNormal.add(vec3(dFdx(ripple), dFdy(ripple), 0).mul(water).mul(.53)));
   asphalt.emissiveNode = materialEmissive.add(sheen);
@@ -466,10 +498,14 @@ function kerbTexture(seed, anisotropy) {
     ctx.fillRect(rng() * 32, rng() * 128, .6 + rng() * 1.8, .6 + rng() * 3.5);
   }
   const map = new T.CanvasTexture(canvas);
+  const bumpMap = new T.CanvasTexture(canvas);
   map.colorSpace = T.SRGBColorSpace;
-  map.wrapS = map.wrapT = T.RepeatWrapping;
-  map.anisotropy = anisotropy;
-  return map;
+  bumpMap.colorSpace = T.NoColorSpace;
+  for (const texture of [map, bumpMap]) {
+    texture.wrapS = texture.wrapT = T.RepeatWrapping;
+    texture.anisotropy = anisotropy;
+  }
+  return {map, bumpMap};
 }
 
 // Brita: grãos claros e escuros sobre fundo bege acinzentado; o mesmo canvas serve de relevo.
@@ -487,6 +523,14 @@ function gravelMaps(seed, anisotropy) {
     ctx.ellipse(rng() * 128, rng() * 128, .6 + rng() * 1.3, .5 + rng() * 1.1, rng() * Math.PI, 0, Math.PI * 2);
     ctx.fill();
   }
+  // Larger clasts break up the fine grain so the runoff reads clearly at racing speed.
+  for (let i = 0; i < 230; i++) {
+    ctx.fillStyle = tones[Math.floor(rng() * tones.length)];
+    ctx.beginPath();
+    ctx.ellipse(rng() * 128, rng() * 128, 1.3 + rng() * 2.5, .7 + rng() * 1.4,
+      rng() * Math.PI, 0, Math.PI * 2);
+    ctx.fill();
+  }
   const texture = colorSpace => {
     const map = new T.CanvasTexture(canvas);
     map.colorSpace = colorSpace;
@@ -498,84 +542,23 @@ function gravelMaps(seed, anisotropy) {
   return {map: texture(T.SRGBColorSpace), bumpMap: texture(T.NoColorSpace)};
 }
 
-// Caixa de brita no lado externo das curvas fechadas, com folga antes e depois da curva.
-// ponytail: só visual; surfaceWeather só conhece asfalto e grama.
-function gravelZones(track) {
-  const pad = 4 / track.length;
-  return track.corners.filter(corner => corner.tight)
-    .map(({from, to, side}) => ({from: from - pad, to: to + pad * 2.5, side: -side}));
-}
-
-function inZone(zone, progress) {
-  return ((progress - zone.from) % 1 + 1) % 1 < zone.to - zone.from;
-}
-
-function gravelTraps(scene, track, anisotropy) {
-  const near = track.width / 2 + .23;
-  const mat = new T.MeshStandardMaterial({...gravelMaps(track.seed, anisotropy), bumpScale:.07, roughness:.97});
+function gravelTraps(scene, track, anisotropy, wetness) {
+  const mat = wetSurface(new T.MeshStandardNodeMaterial({...gravelMaps(track.seed, anisotropy), bumpScale:.095, roughness:.99}),
+    wetness, vec3(.63,.69,.75), .42, .68, .72);
   const group = new T.Group();
-  const stacks = [];
-  for (const zone of gravelZones(track)) {
-    const rng = random(track.seed + Math.round(zone.from * 1e5));
+  for (const zone of track.surfaces.gravel) {
     const steps = Math.ceil((zone.to - zone.from) * track.length / 1.1);
-    const wobble = Array.from({length: steps + 1}, () => rng() * .9);
-    // Contorno irregular, mais largo no meio da curva; encolhe onde outro trecho passa perto.
-    const outer = (progress, t) => {
-      let width = 1.2 + 4.1 * Math.sin(Math.PI * t) ** .6 + wobble[Math.round(t * steps)];
-      const wrapped = (progress % 1 + 1) % 1;
-      while (width > .4 && !fencePointClear(track, track.at(wrapped, zone.side * (near + width + .6)).point, wrapped)) width -= .5;
-      return zone.side * (near + Math.max(width, .4));
-    };
-    // Pneus na borda externa da brita, a cada .67 m; pula o pneu que cairia sobre outro trecho da pista.
-    const count = Math.ceil((zone.to - zone.from) * track.length / .67);
-    for (let i = 0; i < count; i++) {
-      const t = (i + .5) / count;
-      const progress = ((zone.from + t * (zone.to - zone.from)) % 1 + 1) % 1;
-      const {point} = track.at(progress, outer(progress, t) + zone.side * .5);
-      if (fencePointClear(track, point, progress, .45)) stacks.push(point);
-    }
-    const inner = zone.side * near;
+    const outer = progress => gravelOuterOffset(zone, progress);
+    const inner = zone.side * zone.innerOffset;
     if (zone.side < 0) ribbon(group, track, mat, outer, inner, -.02, zone.from, zone.to, steps);
     else ribbon(group, track, mat, inner, outer, -.02, zone.from, zone.to, steps);
   }
   const parts = group.children.map(mesh => mesh.geometry);
-  if (!parts.length) return stacks;
+  if (!parts.length) return;
   const trap = new T.Mesh(mergeGeometries(parts), mat);
   trap.receiveShadow = true;
   scene.add(trap);
   parts.forEach(geometry => geometry.dispose());
-  return stacks;
-}
-
-function fencePointClear(track, point, progress, extra = 0) {
-  const clearance = track.width / 2 + .35 + extra;
-  const localProgress = 6 / track.length;
-  for (let i = 0; i < track.samples.length; i++) {
-    const sampleProgress = i / track.count;
-    const delta = Math.abs(sampleProgress - progress);
-    if (Math.min(delta, 1 - delta) <= localProgress) continue;
-    const sample = track.samples[i];
-    if ((sample.x - point.x) ** 2 + (sample.z - point.z) ** 2 < clearance ** 2) return false;
-  }
-  return true;
-}
-
-function fenceSegmentClear(track, a, b, progress) {
-  const clearance = track.width / 2 + .35;
-  const clearanceSquared = clearance * clearance;
-  const localProgress = 6 / track.length;
-  const vx = b.x - a.x, vz = b.z - a.z;
-  const segmentLengthSquared = vx * vx + vz * vz;
-  for (let i = 0; i < track.samples.length; i++) {
-    const sampleProgress = i / track.count;
-    const delta = Math.abs(sampleProgress - progress);
-    if (Math.min(delta, 1 - delta) <= localProgress) continue;
-    const sample = track.samples[i];
-    const t = T.MathUtils.clamp(((sample.x - a.x) * vx + (sample.z - a.z) * vz) / segmentLengthSquared, 0, 1);
-    const dx = sample.x - (a.x + t * vx), dz = sample.z - (a.z + t * vz);
-    if (dx * dx + dz * dz < clearanceSquared) return false;
-  }
-  return true;
 }
 
 function circuit(scene, track, anisotropy, road, roadDetail, wetness, rainClock, reflections, barrierTyres) {
@@ -585,16 +568,16 @@ function circuit(scene, track, anisotropy, road, roadDetail, wetness, rainClock,
   const lane = new Float32Array(asphalt.geometry.attributes.position.count);
   for (let i = 0; i < lane.length; i++) lane[i] = i % 2 ? 1 : -1;
   asphalt.geometry.setAttribute('lane', new T.BufferAttribute(lane,1));
-  const edgeGravel = new T.MeshStandardMaterial({
+  const edgeGravel = wetSurface(new T.MeshStandardNodeMaterial({
     ...surfaceMaps([107, 101, 80], track.seed + 59, 45, anisotropy),
     bumpScale: .057, roughness:.98,
-  });
+  }), wetness, vec3(.63,.69,.75), .34, .76, .60);
   for (const side of [-1, 1]) {
     const a = half * side;
     const b = (half + .23) * side;
     ribbon(scene, track, edgeGravel, Math.min(a,b), Math.max(a,b), -.012);
   }
-  const gravelStacks = gravelTraps(scene, track, anisotropy);
+  gravelTraps(scene, track, anisotropy, wetness);
   const rubber = cornerWear(track.seed);
   const markings = new T.Group();
   const paintWear = wornRoadPaint(track.seed, anisotropy);
@@ -606,17 +589,13 @@ function circuit(scene, track, anisotropy, road, roadDetail, wetness, rainClock,
   }
   // Zebras só no lado interno das curvas detectadas pela curvatura; uma fita por curva,
   // listras pela textura (1 m vermelho + 1 m branco). polygonOffset evita z-fighting.
-  const kerb = new T.MeshStandardMaterial({
-    map:kerbTexture(track.seed, anisotropy), roughness:.78,
+  const kerb = wetSurface(new T.MeshStandardNodeMaterial({
+    ...kerbTexture(track.seed, anisotropy), roughness:.86, bumpScale:.012,
     polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-2,
-  });
-  for (const corner of track.corners) {
-    const a = corner.side * (half - .05), b = corner.side * (half + .45);
-    const metres = (corner.to - corner.from) * track.length;
-    const strip = ribbon(markings, track, kerb, Math.min(a, b), Math.max(a, b), .024,
-      corner.from, corner.to, Math.ceil(metres / .6), true);
-    const uvs = strip.geometry.attributes.uv;
-    for (let i = 0; i < uvs.count; i++) uvs.setY(i, uvs.getY(i) * metres / 2);
+  }), wetness, vec3(.68,.74,.78), .32, .56, .68);
+  for (const curb of track.surfaces.curbs) {
+    const metres = (curb.to - curb.from) * track.length;
+    beveledKerb(markings, track, kerb, curb, Math.ceil(metres / .6));
   }
   const charcoal = material(0x252629);
   for (let i = 0; i < 16; i++) {
@@ -654,36 +633,31 @@ function circuit(scene, track, anisotropy, road, roadDetail, wetness, rainClock,
   }
 
   const steel = material(0x646a64, .5, .25);
-  const amount = Math.ceil(track.length / 3);
-  const posts = new T.InstancedMesh(new T.BoxGeometry(.14, 1.08, .15), steel, amount * 2);
-  const rails = new T.InstancedMesh(new T.BoxGeometry(1, .21, .14), steel, amount * 2);
-  const obj = new T.Object3D(), offset = half + 6.87;
-  let postCount = 0, railCount = 0;
-  for (const side of [-1, 1]) {
-    for (let i = 0; i < amount; i++) {
-      const progress = i / amount;
-      const a = track.at(progress, offset * side).point;
-      const b = track.at((i + 1) / amount, offset * side).point;
-      if (fencePointClear(track, a, progress)) {
-        obj.position.set(a.x, .51, a.z);
-        obj.rotation.y = 0;
-        obj.scale.set(1, 1, 1);
-        obj.updateMatrix();
-        posts.setMatrixAt(postCount++, obj.matrix);
-      }
-      if (!fenceSegmentClear(track, a, b, progress + .5 / amount)) continue;
-      obj.position.set((a.x + b.x) * .5, .72, (a.z + b.z) * .5);
-      obj.rotation.y = -Math.atan2(b.z - a.z, b.x - a.x);
-      obj.scale.x = a.distanceTo(b) + .03;
-      obj.updateMatrix();
-      rails.setMatrixAt(railCount++, obj.matrix);
-    }
-  }
-  posts.count = postCount;
-  rails.count = railCount;
+  const railData = track.surfaces.barriers.filter(barrier => barrier.kind === 'rail');
+  const postData = track.surfaces.barriers.filter(barrier => barrier.kind === 'post');
+  const posts = new T.InstancedMesh(new T.BoxGeometry(.14, 1.08, .15), steel, postData.length);
+  const rails = new T.InstancedMesh(new T.BoxGeometry(1, .21, .14), steel, railData.length);
+  const obj = new T.Object3D();
+  postData.forEach((barrier, index) => {
+    const {point} = track.at(barrier.progress, barrier.offset);
+    obj.position.set(point.x, .51, point.z);
+    obj.rotation.y = 0;
+    obj.scale.set(1, 1, 1);
+    obj.updateMatrix();
+    posts.setMatrixAt(index, obj.matrix);
+  });
+  railData.forEach((barrier, index) => {
+    const a = track.at(barrier.from, barrier.offset).point;
+    const b = track.at(barrier.to, barrier.offset).point;
+    obj.position.set((a.x + b.x) * .5, .72, (a.z + b.z) * .5);
+    obj.rotation.y = -Math.atan2(b.z - a.z, b.x - a.x);
+    obj.scale.x = a.distanceTo(b) + .03;
+    obj.updateMatrix();
+    rails.setMatrixAt(index, obj.matrix);
+  });
   posts.castShadow = rails.castShadow = rails.receiveShadow = true;
   scene.add(posts, rails);
-  tireBarriers(scene, track, barrierTyres, gravelStacks);
+  tireBarriers(scene, track, barrierTyres);
 
   const gantry = new T.Group();
   const {point, tangent} = track.at(0);
@@ -806,7 +780,7 @@ export async function createWorld(canvas, track, {
   const wetness={value:0}, rainClock={value:0};
   const wetnessNode=uniform(0), rainClockNode=uniform(0);
   const anisotropy = Math.min(8, renderer.getMaxAnisotropy());
-  terrain(scene, track, anisotropy, forest, grass, Boolean(panorama?.photo));
+  terrain(scene, track, anisotropy, forest, grass, Boolean(panorama?.photo), wetnessNode);
   addValeLandmarks(scene, track);
   const asphalt=circuit(scene,track,anisotropy,road,roadDetail,wetnessNode,rainClockNode,lighting.reflections,barrierTyres);
   const startGantry = addStartGantry(scene, track);
@@ -818,6 +792,12 @@ export async function createWorld(canvas, track, {
   const rain=addRain(scene,track.seed);
   const tireTrail = addTireTrail(scene, track, kartView.rearWheels);
   const camera = new T.PerspectiveCamera(56, 1, .07, 1800);
+  const scenePass = pass(scene, camera);
+  scenePass.setMRT(mrt({output, emissive}));
+  const sceneColor = scenePass.getTextureNode('output');
+  const glowPass = bloom(scenePass.getTextureNode('emissive'), .14, .18, .22);
+  const renderPipeline = new T.RenderPipeline(renderer, sceneColor.add(glowPass));
+  let pipelineWarmed = false;
   const eye = new T.Vector3(), target = new T.Vector3(), look = new T.Vector3();
   const lastKartPosition = new T.Vector3(), kartMovement = new T.Vector3();
   function resize() {
@@ -870,6 +850,10 @@ export async function createWorld(canvas, track, {
       active = false;
       culled.forEach(object => { object.frustumCulled = true; });
     }
+    if (!pipelineWarmed) {
+      renderPipeline.render();
+      pipelineWarmed = true;
+    }
   }
   function updateView(kart, dt, mode, snap, lapTime, bestLap) {
     view.kart = kart;
@@ -882,6 +866,7 @@ export async function createWorld(canvas, track, {
     contact.rotation.y = Math.PI / 2 - kart.angle;
     // Pull back as the viewport narrows so the rear wheels stay in frame.
     const narrow = 1 - T.MathUtils.smoothstep(camera.aspect, .58, 1.28);
+    const frontView = mode === 3;
     const firstPerson = mode === 2;
     const fov = firstPerson ? cockpitFov + narrow * 8 + Math.min(Math.abs(kart.speed) / 20, 1) * 2 : 56;
     if (camera.fov !== fov) {
@@ -890,7 +875,14 @@ export async function createWorld(canvas, track, {
       camera.updateProjectionMatrix();
     }
     cockpit.show(firstPerson, kart.speed, lapTime, bestLap);
-    if (firstPerson) {
+    if (frontView) {
+      camera.layers.enable(helmetLayer);
+      const x = Math.cos(kart.angle), z = Math.sin(kart.angle);
+      eye.set(kart.x + x * (4.2 + narrow * 1.25), 1.9 + narrow * .16, kart.z + z * (4.2 + narrow * 1.25));
+      target.set(kart.x, .58, kart.z);
+      camera.position.copy(eye);
+      look.copy(target);
+    } else if (firstPerson) {
       camera.layers.disable(helmetLayer);
       cockpit.frame(eye, target, narrow, kart, dt);
       camera.position.copy(eye);
@@ -962,7 +954,7 @@ export async function createWorld(canvas, track, {
         foreign = false;
       }
       updateView(kart, dt, mode, snap, lapTime, bestLap);
-      renderer.render(scene, camera);
+      renderPipeline.render();
     },
     // Libera tudo que createWorld criou, para trocar de traçado sem recarregar a página.
     dispose() {

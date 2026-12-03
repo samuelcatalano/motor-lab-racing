@@ -2,6 +2,7 @@ import * as T from 'three/webgpu';
 import {kartodromoTracks} from './kartodromo-tracks.js';
 import {readStored, writeStored, splitsKey} from './storage.js';
 import {loadRecords, bestOf, conditionOf} from './records.js';
+import {createTrackSurfaces} from './track-surfaces.js';
 
 // Tempos de checkpoint gravados com a melhor volta. Valor inválido vira lista vazia.
 function readSplits(storage, trackId, wet) {
@@ -108,15 +109,24 @@ export function makeTrack(definition) {
         distance = squared;
       }
     }
-    return { distance: Math.sqrt(distance), progress: index / count };
+    const progress = index / count;
+    const before = samples[(index - 1 + count) % count], after = samples[(index + 1) % count];
+    const tangentX = after.x - before.x, tangentZ = after.z - before.z;
+    const tangentLength = Math.hypot(tangentX, tangentZ) || 1;
+    const dx = x - samples[index].x, dz = z - samples[index].z;
+    // Match at(): the signed normal points along (-tangentZ, tangentX).
+    const offset = (-tangentZ * dx + tangentX * dz) / tangentLength;
+    return { distance: Math.sqrt(distance), progress, offset };
   }
   const paddock = definition.paddock && {
     x: definition.paddock.x * coordinateScale,
     z: definition.paddock.z * coordinateScale,
   };
-  return {...definition, points, paddock, count, length, at, nearest, samples,
-    corners: findCorners(samples, length),
+  const corners = findCorners(samples, length);
+  const track = {...definition, points, paddock, count, length, at, nearest, samples, corners,
     checkpoints: definition.gates.map(progress => at(progress))};
+  track.surfaces = createTrackSurfaces(track);
+  return track;
 }
 
 export function makeTrackMap(track) {

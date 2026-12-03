@@ -113,12 +113,13 @@ export function addWoodland(scene, track, maps) {
         && Math.sin(x * .27 + z * .19) > .25) return;
     const pad = track.paddock;
     if (pad && z > pad.z - 12 && z < pad.z + 21 && x > pad.x - 29 && x < pad.x + 49) return;
-    const size = (aroundTrack ? 4.2 : 5.3) + rng() * (aroundTrack ? 3.9 : 5.7);
+    const size = (aroundTrack ? 3.7 : 4.8) + rng() * (aroundTrack ? 4.8 : 6.6);
     const tier = aroundTrack ? (distance < 22 ? 0 : 1) : 2;
-    const variety = distant ? 4 : tier === 0 ? Math.floor(rng() * 2) : tier + 1;
+    const variety = distant ? 3 + Math.floor(rng() * 2)
+      : tier === 0 ? Math.floor(rng() * 3) : 1 + Math.floor(rng() * 3);
     const palette = distant ? distantColors : colors;
-    stands[variety].push({x,z,size,width:.79 + rng() * .36,yaw:rng() * Math.PI * 2,
-      tint: palette[Math.floor(rng() * palette.length)]});
+    const tint = palette[Math.floor(rng() * palette.length)].clone().multiplyScalar(.91 + rng() * .18);
+    stands[variety].push({x,z,size,width:.66 + rng() * .76,yaw:rng() * Math.PI * 2, tint});
   }
   for (let i = 0; i < 123; i++) {
     const u = (i + rng() * .9) / 123;
