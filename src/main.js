@@ -123,8 +123,10 @@ function syncPickers() {
   hourPicker.set(hour);
 }syncPickers();
 let kart = spawn(track), camera = 0, time = 0, accumulator = 0;
+const cameraNames = ['Traseira próxima', 'Traseira ampla', 'Visão do piloto'];
 let state = 'menu', previous = 0, snap = true;
 const down = new Set();
+let frontViewHeld = false;
 const blockedDrivingKeys = new Set();
 let countdownUntil = 0;
 let downloadStartedAt = null;
@@ -434,6 +436,11 @@ weatherControl.addEventListener('change', () => changeConditions(hour, weatherCo
 hourControl.addEventListener('change', () => changeConditions(hourControl.value, wet));
 function mode(next) {
   if (next === 'drive' && conditionsBusy) return;
+  if (next !== 'drive' && frontViewHeld) {
+    frontViewHeld = false;
+    updateCameraStatus();
+    snap = true;
+  }
   state = next;
   document.querySelector('main').dataset.mode = next;
   setHidden(get('pause-times'), next !== 'pause');
@@ -679,12 +686,19 @@ get('start').addEventListener('click', async () => {
   }
 });
 get('pause').addEventListener('click', () => mode('pause'));
+function updateCameraStatus() {
+  const label = frontViewHeld ? 'Frontal (V)' : cameraNames[camera];
+  const description = frontViewHeld
+    ? 'Visão frontal temporária. Solte V para voltar à câmera ' + cameraNames[camera] + '.'
+    : 'Câmera atual: ' + cameraNames[camera] + '. Alternar câmera';
+  get('camera').setAttribute('aria-label', description);
+  get('camera').textContent = 'Câmera: ' + label;
+  document.querySelector('.hud').dataset.camera = frontViewHeld ? 'front' : String(camera);
+}
 function changeCamera() {
+  if (frontViewHeld) return;
   camera = (camera + 1) % 3;
-  const names = ['Traseira próxima', 'Traseira ampla', 'Visão do piloto'];
-  get('camera').setAttribute('aria-label', 'Câmera atual: ' + names[camera] + '. Alternar câmera');
-  get('camera').textContent = 'Câmera: ' + names[camera];
-  document.querySelector('.hud').dataset.camera = String(camera);
+  updateCameraStatus();
   snap = true;
 }
 get('camera').addEventListener('click', () => {
@@ -813,6 +827,15 @@ window.addEventListener('keydown', e => {
     return;
   }
   if (e.code !== 'Escape' && e.target instanceof Node && audioSettings.contains(e.target)) return;
+  if (state === 'drive' && e.code === 'KeyV' && !isTextEntryTarget(e.target)) {
+    e.preventDefault();
+    if (!frontViewHeld) {
+      frontViewHeld = true;
+      updateCameraStatus();
+      snap = true;
+    }
+    return;
+  }
   if (state === 'drive' && drivingKeys.has(e.code)) {
     e.preventDefault();
     if (!blockedDrivingKeys.has(e.code)) down.add(e.code);
@@ -826,6 +849,11 @@ window.addEventListener('keydown', e => {
   if (state === 'drive' && e.code === 'KeyR') reset();
 });
 window.addEventListener('keyup', e => {
+  if (e.code === 'KeyV' && frontViewHeld) {
+    frontViewHeld = false;
+    updateCameraStatus();
+    snap = true;
+  }
   down.delete(e.code);
   blockedDrivingKeys.delete(e.code);
 });
@@ -963,7 +991,7 @@ function frame(now) {
     }
     sound.update(true, kart.speed, input.throttle, kart.squeal, kart.steer, wet ? 1 : 0);
     const lapTime = dashboard();
-    world?.render(kart, dt, camera, snap, lapTime, format(timer.best));
+    world?.render(kart, dt, frontViewHeld ? 3 : camera, snap, lapTime, format(timer.best));
     snap = false;
   } else {
     sound.update(false, 0, 0);
