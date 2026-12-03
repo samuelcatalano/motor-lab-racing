@@ -104,18 +104,20 @@ export function makeSelectPicker(select) {
     document.body.append(list);
     place = () => {
       const rect = trigger.getBoundingClientRect();
-      const width = Math.min(rect.width, innerWidth - 16);
-      const maxHeight = Math.min(275, innerHeight - 16);
+      const inset = 8;
+      const gap = 4;
+      const width = Math.min(rect.width, innerWidth - 2 * inset);
+      const maxHeight = 275;
       const height = Math.min(maxHeight, options.length * 55 + 12);
-      const below = innerHeight - rect.bottom - 8;
-      const above = rect.top - 8;
+      const below = innerHeight - rect.bottom - gap - inset;
+      const above = rect.top - gap - inset;
       const opensAbove = below < height && above > below;
       list.style.position = 'fixed';
-      list.style.left = Math.max(8, Math.min(rect.left, innerWidth - width - 8)) + 'px';
+      list.style.left = Math.max(inset, Math.min(rect.left, innerWidth - width - inset)) + 'px';
       list.style.width = width + 'px';
-      list.style.maxHeight = maxHeight + 'px';
-      list.style.top = opensAbove ? 'auto' : Math.max(8, rect.bottom + 4) + 'px';
-      list.style.bottom = opensAbove ? Math.max(8, innerHeight - rect.top + 4) + 'px' : 'auto';
+      list.style.maxHeight = Math.max(0, Math.min(maxHeight, opensAbove ? above : below)) + 'px';
+      list.style.top = opensAbove ? 'auto' : Math.max(inset, rect.bottom + gap) + 'px';
+      list.style.bottom = opensAbove ? Math.max(inset, innerHeight - rect.top + gap) + 'px' : 'auto';
     };
     place();
     trigger.setAttribute('aria-expanded', 'true');

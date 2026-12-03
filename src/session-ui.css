@@ -613,7 +613,8 @@ main[data-mode="pause"] #record-panel { max-height:24vh; overflow:auto; }
 .graphics-settings .select-picker.is-open .picker-trigger { border-color:var(--accent); }
 .graphics-settings .select-picker .picker-options,
 .select-picker-menu {
-  max-height:min(275px,55vh); padding:5px; border:1px solid #535c62; background:#22282d; box-shadow:none;
+  /* Portal menus leave the picker stacking context and need the global popover layer. */
+  z-index:var(--z-popover); max-height:min(275px,55vh); padding:5px; border:1px solid #535c62; background:#22282d; box-shadow:none;
 }
 .graphics-settings .select-picker .picker-options > button {
   min-height:48px; padding:9px 11px; color:var(--text); font:600 .92rem/1.2 system-ui;

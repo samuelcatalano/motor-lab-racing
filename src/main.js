@@ -850,15 +850,18 @@ graphicsSettings.addEventListener('toggle', () => {
     audioSettings.open = false;
     for (const panel of garagePanels) if (state === 'menu') panel.open = false;
     closeOpenPicker(false);
+  } else {
+    closeSelectPickers();
   }
 });
-document.addEventListener('mlr:picker-open', () => {
+document.addEventListener('mlr:picker-open', event => {
   audioSettings.open = false;
-  graphicsSettings.open = false;
+  if (!graphicsSettings.contains(event.detail ?? null)) graphicsSettings.open = false;
 });
 document.addEventListener('pointerdown', event => {
   if (audioSettings.open && !audioSettings.contains(event.target)) audioSettings.open = false;
-  if (graphicsSettings.open && !graphicsSettings.contains(event.target)) graphicsSettings.open = false;
+  if (graphicsSettings.open && !graphicsSettings.contains(event.target)
+      && !event.target.closest?.('.select-picker-menu')) graphicsSettings.open = false;
   if (state === 'menu') for (const panel of garagePanels) {
     if (panel.open && !panel.contains(event.target)) panel.open = false;
   }
