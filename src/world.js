@@ -6,6 +6,7 @@ import { cockpitFov, helmetLayer, makeCockpit } from './cockpit.js';
 import { random, surfaceMaps } from './surfaces.js';
 import { loadTrackFinishes, gridMarkings } from './track-finishes.js';
 import { addWoodland } from './woodland.js';
+import { addValeLandmarks, valeLandmarkClearings, inValeLandmarkClearing } from './vale-landmarks.js';
 import { addPaddock } from './paddock-view.js';
 import { addTireTrail } from './tire-trail.js';
 import { addTracksideDetails } from './trackside-view.js';
@@ -139,9 +140,11 @@ function terrain(scene, track, anisotropy, forest, grassMaps, photoHorizon) {
 
 function addFallbackTrees(scene, track, rng) {
   const trees = [];
+  const clearings = valeLandmarkClearings(track);
   for (let i = 0; i < 1750; i++) {
     const x = (rng() - .5) * 560, z = (rng() - .5) * 500;
     if (Math.hypot(x * .85, z) > 167 || track.nearest(x, z).distance < 13) continue;
+    if (inValeLandmarkClearing(x, z, clearings)) continue;
     const pad = track.paddock;
     if (pad && Math.abs(z - pad.z) < 24 && x > pad.x - 25 && x < pad.x + 44) continue;
     trees.push({x, z, size: 2.8 + rng() * 5});
@@ -804,6 +807,7 @@ export async function createWorld(canvas, track, {
   const wetnessNode=uniform(0), rainClockNode=uniform(0);
   const anisotropy = Math.min(8, renderer.getMaxAnisotropy());
   terrain(scene, track, anisotropy, forest, grass, Boolean(panorama?.photo));
+  addValeLandmarks(scene, track);
   const asphalt=circuit(scene,track,anisotropy,road,roadDetail,wetnessNode,rainClockNode,lighting.reflections,barrierTyres);
   const startGantry = addStartGantry(scene, track);
   const contact = makeContactShadow();

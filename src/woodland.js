@@ -1,4 +1,5 @@
 import * as T from 'three/webgpu';
+import {valeLandmarkClearings, inValeLandmarkClearing} from './vale-landmarks.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { random } from './surfaces.js';
 
@@ -98,12 +99,18 @@ function treeGeometry(seed, leafCount, habit) {
 
 export function addWoodland(scene, track, maps) {
   const rng = random(track.seed + 531);
+  const clearings = valeLandmarkClearings(track);
   const stands = Array.from({length:5}, () => []);
   const colors = [0xc8c9ab, 0xb7c7a6, 0xd4cbac, 0xaab483].map(hex => new T.Color(hex));
   const distantColors = [0xadb4a0, 0x9da693, 0xb5b6a0].map(hex => new T.Color(hex));
   function plant(x, z, aroundTrack, distant = false) {
-    const distance = track.nearest(x,z).distance;
+    const {distance, progress} = track.nearest(x,z);
     if (distance < 12 || (aroundTrack && distance > 43)) return;
+    if (inValeLandmarkClearing(x, z, clearings)) return;
+    // Trechos mais abertos revelam a camada distante entre bosques próximos.
+    if (track.id === 'vale-do-cedro-v1' && aroundTrack && distance > 20
+        && ((progress > .40 && progress < .51) || (progress > .76 && progress < .86))
+        && Math.sin(x * .27 + z * .19) > .25) return;
     const pad = track.paddock;
     if (pad && z > pad.z - 12 && z < pad.z + 21 && x > pad.x - 29 && x < pad.x + 49) return;
     const size = (aroundTrack ? 4.2 : 5.3) + rng() * (aroundTrack ? 3.9 : 5.7);
