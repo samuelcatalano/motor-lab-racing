@@ -27,9 +27,12 @@ export function lapNote(delta) {
   return 'Volta · ' + formatDelta(delta) + ' em relação ao melhor';
 }
 
+export function splitFields(split, total) {
+  return ['Setor ' + split.index + '/' + total, formatLapTime(split.time), Number.isFinite(split.delta) ? formatDelta(split.delta) : ''];
+}
+
 export function splitNote(split, total) {
-  const text = 'Setor ' + split.index + '/' + total + ' · ' + formatLapTime(split.time);
-  return Number.isFinite(split.delta) ? text + ' · ' + formatDelta(split.delta) : text;
+  return splitFields(split, total).filter(Boolean).join(' · ');
 }
 
 export function hudStatus({ invalid, discarded, elapsed, record, medal = '', lapNote: lap = '' }) {

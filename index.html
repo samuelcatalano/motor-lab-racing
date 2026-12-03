@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0b1412">
+  <meta name="theme-color" content="#10213c">
   <link rel="icon" type="image/svg+xml" href="./favicon.svg">
   <script>
     if (location.protocol === 'file:') {
@@ -16,6 +16,8 @@
   <link rel="stylesheet" href="/src/pause.css">
   <link rel="stylesheet" href="/src/track-selector.css">
   <link rel="stylesheet" href="/src/loading.css">
+  <link rel="stylesheet" href="/src/pitlane.css">
+  <link rel="stylesheet" href="/src/session-ui.css">
   <title>Motor Lab Racing · Contra o relógio</title>
 </head>
 <body>
@@ -28,20 +30,20 @@
       <div class="brand"><img class="brand-mark" src="./brand/logo-mark.svg" alt="" width="22" height="14"> MOTOR LAB <b>RACING</b></div>
       <div class="top-actions">
         <details id="audio-settings" class="audio-settings">
-          <summary aria-label="Configurações de áudio">Áudio <span aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 9l6 6 6-6"/></svg></span></summary>
+          <summary aria-label="Configurações de áudio"><svg class="race-command-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 9h4l5-4v14l-5-4H3z M16 9a5 5 0 0 1 0 6m3-9a9 9 0 0 1 0 12"/></svg>Áudio <span aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 9l6 6 6-6"/></svg></span></summary>
           <div class="audio-panel">
+            <h2 class="audio-heading">Mixagem de áudio</h2>
             <button id="sound" type="button" aria-pressed="false">Som</button>
-            <p class="audio-heading">Mixagem de áudio</p>
-            <label for="volume-master">Geral <input id="volume-master" type="range" min="0" max="1" step="0.01" value="1"></label>
-            <label for="volume-music">Motor <input id="volume-music" type="range" min="0" max="1" step="0.01" value="1"></label>
-            <label for="volume-song">Música <input id="volume-song" type="range" min="0" max="1" step="0.01" value="1"></label>
-            <label for="volume-sfx">Efeitos <input id="volume-sfx" type="range" min="0" max="1" step="0.01" value="1"></label>
-            <label for="volume-ambient">Ambiente <input id="volume-ambient" type="range" min="0" max="1" step="0.01" value="1"></label>
+            <label for="volume-master">Geral <input id="volume-master" type="range" min="0" max="1" step="0.01" value="1"><span class="volume-level" aria-hidden="true"></span></label>
+            <label for="volume-music">Motor <input id="volume-music" type="range" min="0" max="1" step="0.01" value="1"><span class="volume-level" aria-hidden="true"></span></label>
+            <label for="volume-song">Música <input id="volume-song" type="range" min="0" max="1" step="0.01" value="1"><span class="volume-level" aria-hidden="true"></span></label>
+            <label for="volume-sfx">Efeitos <input id="volume-sfx" type="range" min="0" max="1" step="0.01" value="1"><span class="volume-level" aria-hidden="true"></span></label>
+            <label for="volume-ambient">Ambiente <input id="volume-ambient" type="range" min="0" max="1" step="0.01" value="1"><span class="volume-level" aria-hidden="true"></span></label>
           </div>
         </details>
-        <button id="results-trigger" type="button" aria-haspopup="dialog" aria-controls="lap-results" aria-expanded="false" hidden>Resultados</button>
-        <button id="camera" type="button" aria-label="Câmera atual: Traseira próxima. Alternar câmera" hidden>Câmera: Traseira próxima</button>
-        <button id="pause" type="button" hidden>Pausar</button>
+        <button id="results-trigger" type="button" aria-haspopup="dialog" aria-controls="lap-results" aria-expanded="false" hidden><svg class="race-command-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 20h18M5 17v-5h4v5m1 0V7h4v10m1 0V4h4v13"/></svg>Resultados</button>
+        <button id="camera" type="button" aria-label="Câmera atual: Traseira próxima. Alternar câmera" hidden><svg class="race-command-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 8h4l2-3h6l2 3h4v11H3z M15 13a3 3 0 1 1-6 0 3 3 0 1 1 6 0"/></svg><span class="race-camera-copy"><span>Câmera</span> <strong id="camera-view-name">Traseira próxima</strong></span></button>
+        <button id="pause" type="button" hidden><svg class="race-command-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 5v14M16 5v14"/></svg>Pausar</button>
       </div>
     </header>
 
@@ -52,9 +54,25 @@
           <div><span class="label">Última</span><strong id="last">—</strong></div>
           <div><span class="label">Recorde</span><strong id="best">—</strong></div>
         </div>
-        <p class="conditions-hud" id="conditions-hud"></p>
+        <p class="conditions-hud" id="conditions-hud">
+          <svg class="period-symbol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <g class="day"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></g>
+            <path class="dusk" d="M3 16h18M5 20h14M7 14a5 5 0 0 1 10 0M12 3v3M4 7l2 2m14-2-2 2"/>
+            <path class="night" d="M20 15.5A9 9 0 0 1 8.5 4a9 9 0 1 0 11.5 11.5Z"/>
+          </svg>
+          <strong id="hud-period"></strong>
+          <span id="hud-weather"></span>
+        </p>
         <p id="status" role="status"></p>
-        <p id="sector-status" role="status" hidden></p>
+        <div id="lap-alert" role="status" aria-atomic="true" hidden>
+          <strong id="lap-alert-title"></strong>
+          <span id="lap-alert-detail"></span>
+          <dl class="finish-marks" hidden>
+            <div id="finish-medal" hidden><dt>Medalha conquistada</dt><dd id="finish-tier"></dd></div>
+            <div id="finish-delta" hidden><dt id="finish-reference">Diferença para o recorde</dt><dd id="finish-gap"></dd></div>
+          </dl>
+        </div>
+        <p id="sector-status" role="status" aria-atomic="true" hidden><span id="split-label"></span> <strong id="split-time"></strong> <span id="split-delta"></span></p>
       </div>
       <div class="telemetry">
         <canvas id="map" width="256" height="151" aria-label="Mapa do circuito"></canvas>
@@ -69,21 +87,10 @@
     <section id="menu" class="overlay" aria-labelledby="title">
       <div class="panel">
         <p class="eyebrow" id="mode">Contra o relógio</p>
-        <h1 id="title"><span class="race-title" translate="no">Motor Lab <em>Racing</em></span><span class="garage-title">Garagem</span><span class="pause-title">Corrida pausada</span></h1>
+        <h1 id="title"><span class="race-title" translate="no">Motor Lab <em>Racing</em></span><span class="garage-title">Contra o relógio</span><span class="pause-title">Corrida pausada</span></h1>
         <p class="objective">Cruze a linha para iniciar sua volta.</p>
-        <button id="track-card" class="track-card" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="track-dialog" disabled>
-          <svg id="menu-map" class="track-card-map" viewBox="0 0 256 151" aria-hidden="true" focusable="false">
-            <path id="menu-route" fill="none" stroke="currentColor" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"></path>
-            <circle id="menu-finish" r="5" fill="currentColor"></circle>
-          </svg>
-          <span class="track-card-copy">
-            <span class="label">Traçado</span>
-            <strong id="track-name">Carregando circuito…</strong>
-            <span id="track-meta" class="track-card-meta"></span>
-            <span id="pause-condition" class="pause-condition" hidden></span>
-            <span id="track-card-record" class="track-card-record"></span>
-          </span>
-        </button>
+        <details id="session-records" class="session-records">
+          <summary><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="14" r="7.5"/><path d="M9 3h6m-3 0v3m5 2 2-2m-7 4v4l3 1"/></svg> Recordes e medalhas</summary>
         <section id="record-panel" class="record-panel" aria-labelledby="record-title">
           <h2 id="record-title" class="record-title">Recorde</h2>
           <dl id="pause-times" class="pause-times" aria-label="Tempos da sessão" hidden>
@@ -105,6 +112,24 @@
             <figure id="lap-chart" class="lap-chart" hidden><svg viewBox="0 0 240 48" role="img" aria-label="Velocidade ao longo da última volta"><polyline id="lap-chart-line" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><figcaption id="lap-chart-caption"></figcaption></figure>
           </details>
         </section>
+        </details>
+        <div id="first-visit-tip" class="first-visit-tip" hidden>
+          <p>Quando o sinal abrir, acelere com <kbd>W</kbd> ou <kbd aria-label="seta para cima">↑</kbd>. <kbd>F1</kbd> abre o guia de pilotagem.</p>
+          <button id="first-visit-dismiss" type="button" aria-label="Entendi, dispensar a dica de primeira visita">Entendi</button>
+        </div>
+        <button id="track-card" class="track-card" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="track-dialog" disabled>
+          <svg id="menu-map" class="track-card-map" viewBox="0 0 256 151" aria-hidden="true" focusable="false">
+            <path id="menu-route" fill="none" stroke="currentColor" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"></path>
+            <circle id="menu-finish" r="5" fill="currentColor"></circle>
+          </svg>
+          <span class="track-card-copy">
+            <span class="label">Pista</span>
+            <strong id="track-name">Carregando circuito…</strong>
+            <span id="track-meta" class="track-card-meta"></span>
+            <span id="pause-condition" class="pause-condition" hidden></span>
+            <span id="track-card-record" class="track-card-record"></span>
+          </span>
+        </button>
         <div class="menu-slot">
         <div id="loading-status" class="loading-status" role="status" aria-live="polite" aria-atomic="false">
           <div class="loading-flow">
@@ -129,30 +154,28 @@
             <p class="loading-tech"><span id="renderer-status" class="renderer-badge" role="status" aria-live="polite" hidden><i aria-hidden="true"></i> <span id="renderer-name"></span></span> <span id="loading-tech-steps"></span></p>
           </details>
         </div>
-        <div class="conditions" id="conditions" aria-busy="true">
-          <div class="picker" data-picker="weather">
-            <span class="label" id="weather-label">Clima</span>
-            <button id="weather" class="picker-trigger" type="button" value="clear" aria-labelledby="weather-label weather-value" aria-haspopup="listbox" aria-expanded="false" aria-controls="weather-options" disabled>
-              <span class="picker-value" id="weather-value">Céu aberto</span><span class="picker-arrow" aria-hidden="true"></span>
-            </button>
-            <div class="picker-options" id="weather-options" role="listbox" aria-labelledby="weather-label" hidden>
-              <button type="button" role="option" data-value="clear" data-label="Céu aberto" aria-selected="true" tabindex="-1"><span>Céu aberto</span><small>Pista seca</small></button>
-              <button type="button" role="option" data-value="rain" data-label="Chuva" aria-selected="false" tabindex="-1"><span>Chuva</span><small>Pista escorregadia</small></button>
-            </div>
+        <details id="session-conditions" class="session-conditions">
+          <summary><span>Clima</span><strong id="session-conditions-copy">Céu aberto</strong></summary>
+          <div class="session-sheet" id="conditions" aria-busy="true">
+            <fieldset id="weather" disabled>
+              <legend>Escolher clima</legend>
+              <label><input type="radio" name="weather" value="clear"><span>Céu aberto</span></label>
+              <label><input type="radio" name="weather" value="rain"><span>Chuva</span></label>
+            </fieldset>
+            <p id="conditions-effect" class="conditions-effect" aria-live="polite"></p>
           </div>
-          <div class="picker" data-picker="hour">
-            <span class="label" id="hour-label">Hora do dia</span>
-            <button id="hour" class="picker-trigger" type="button" value="day" aria-labelledby="hour-label hour-value" aria-haspopup="listbox" aria-expanded="false" aria-controls="hour-options" disabled>
-              <span class="picker-value" id="hour-value">Dia</span><span class="picker-arrow" aria-hidden="true"></span>
-            </button>
-            <div class="picker-options" id="hour-options" role="listbox" aria-labelledby="hour-label" hidden>
-              <button type="button" role="option" data-value="day" data-label="Dia" aria-selected="true" tabindex="-1"><span>Dia</span><small>Luz clara</small></button>
-              <button type="button" role="option" data-value="dusk" data-label="Final da tarde" aria-selected="false" tabindex="-1"><span>Final da tarde</span><small>Sol baixo</small></button>
-              <button type="button" role="option" data-value="night" data-label="Noite" aria-selected="false" tabindex="-1"><span>Noite</span><small>Refletores acesos</small></button>
-            </div>
+        </details>
+        <details id="session-period" class="session-conditions">
+          <summary><span>Horário</span><strong id="session-period-copy">Dia</strong></summary>
+          <div class="session-sheet" id="period" aria-busy="true">
+            <fieldset id="hour" disabled>
+              <legend>Escolher horário</legend>
+              <label><input type="radio" name="hour" value="day"><span>Dia</span></label>
+              <label><input type="radio" name="hour" value="dusk"><span>Final da tarde</span></label>
+              <label><input type="radio" name="hour" value="night"><span>Noite</span></label>
+            </fieldset>
           </div>
-          <p id="conditions-effect" class="conditions-effect" aria-live="polite"></p>
-        </div>
+        </details>
         <div class="menu-actions">
           <button class="primary" id="start" type="button" disabled aria-keyshortcuts="Enter"><span class="primary-label">Entrar na pista</span><span class="primary-arrow" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h13M13 6l6 6-6 6"/></svg></span></button>
           <button id="controls-trigger" class="controls-trigger" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="controls-dialog" aria-keyshortcuts="F1">
@@ -160,10 +183,6 @@
             <span>Controles de pilotagem</span>
             <svg class="controls-trigger-arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 5l7 7-7 7"/></svg>
           </button>
-          <div id="first-visit-tip" class="first-visit-tip" hidden>
-            <p>Quando o sinal abrir, acelere com <kbd>W</kbd> ou <kbd aria-label="seta para cima">↑</kbd>. <kbd>F1</kbd> abre o guia de pilotagem.</p>
-            <button id="first-visit-dismiss" type="button" aria-label="Entendi, dispensar a dica de primeira visita">Entendi</button>
-          </div>
           <button id="restart" type="button" hidden>
             <svg class="pause-action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 7v5h-5M19.3 12a7.5 7.5 0 1 1-2-5.1L20 7"/></svg>
             <span>Nova sessão</span>
@@ -217,9 +236,9 @@
     <section id="photo-mode" class="photo-mode" aria-labelledby="photo-title" hidden>
       <h2 id="photo-title">Modo fotografia</h2>
       <div class="photo-sliders">
-        <label>Órbita <input id="photo-orbit" type="range" min="-180" max="180" value="35"></label>
-        <label>Inclinação <input id="photo-height" type="range" min="10" max="65" value="19"></label>
-        <label>Distância <input id="photo-distance" type="range" min="2.7" max="11" step=".1" value="4.4"></label>
+        <label>Órbita <input id="photo-orbit" type="range" min="-180" max="180" value="35"><span id="photo-orbit-value" class="photo-value" aria-hidden="true"></span></label>
+        <label>Inclinação <input id="photo-height" type="range" min="10" max="65" value="19"><span id="photo-height-value" class="photo-value" aria-hidden="true"></span></label>
+        <label>Distância <input id="photo-distance" type="range" min="2.7" max="11" step=".1" value="4.4"><span id="photo-distance-value" class="photo-value" aria-hidden="true"></span></label>
       </div>
       <div class="photo-actions">
         <button id="photo-close" type="button">Voltar à pausa</button>
@@ -294,9 +313,18 @@
         </div>
       </div>
       <p class="track-dialog-hint">Setas movem, Enter escolhe, Shift+Enter favorita, Esc fecha. Digite para buscar.</p>
+      <div class="track-browser">
+      <figure class="track-preview" hidden>
+        <svg viewBox="0 0 256 151" aria-hidden="true">
+          <path fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+          <circle r="5"/>
+        </svg>
+        <figcaption><strong></strong><span></span></figcaption>
+      </figure>
       <div class="track-dialog-scroll">
         <div id="track-list" class="track-list" role="listbox" aria-label="Traçados"></div>
         <p id="track-empty" class="track-empty" hidden></p>
+      </div>
       </div>
     </div>
   </dialog>
@@ -304,7 +332,6 @@
     <div class="controls-dialog-body">
       <header class="controls-dialog-head">
         <div>
-          <p id="controls-dialog-kicker" class="controls-dialog-kicker">GUIA DE PILOTAGEM</p>
           <h2 id="controls-dialog-title">Controles de pilotagem</h2>
         </div>
         <button id="controls-dialog-close" class="controls-dialog-close" type="button" aria-label="Fechar controles de pilotagem">
@@ -340,7 +367,7 @@
   </dialog>
   <dialog id="session-confirmation" class="session-confirmation" aria-labelledby="session-confirmation-title" aria-describedby="session-confirmation-copy">
     <div class="session-confirmation-body">
-      <p class="session-confirmation-kicker">PROGRESSO NÃO SALVO</p>
+      <p id="session-confirmation-kicker" class="session-confirmation-kicker">PROGRESSO NÃO SALVO</p>
       <h2 id="session-confirmation-title">Encerrar corrida?</h2>
       <p id="session-confirmation-copy" class="session-confirmation-copy">A posição e o progresso desta corrida serão perdidos.</p>
       <div class="session-confirmation-actions">
@@ -353,8 +380,23 @@
     document.getElementById('reload').addEventListener('click', () => location.reload());
     addEventListener('error', event => {
       if (!(event.target instanceof HTMLScriptElement) || event.target.type !== 'module') return;
-      document.getElementById('track-meta').textContent = 'O jogo não carregou. Recarregue para tentar novamente.';
-      document.getElementById('reload').hidden = false;
+      if (new URL(event.target.src, location.href).pathname === '/@vite/client') return;
+      const game = document.querySelector('main');
+      if (game.dataset.boot === 'ready') return;
+      game.dataset.boot = 'ready';
+      game.dataset.error = 'true';
+      for (const region of game.querySelectorAll('.top-actions, #session-records, .session-conditions, .menu-actions, .objective, .loading-details')) {
+        region.hidden = true;
+      }
+      document.getElementById('loading-copy').textContent = 'O jogo não carregou.';
+      const failure = document.getElementById('loading-failure');
+      failure.textContent = 'Recarregue a página para tentar novamente.';
+      failure.hidden = false;
+      document.getElementById('loading-track').hidden = true;
+      document.getElementById('start-light-tower').hidden = true;
+      const reload = document.getElementById('reload');
+      reload.hidden = false;
+      reload.focus();
     }, true);
   </script>
   <script type="module" src="/src/main.js"></script>

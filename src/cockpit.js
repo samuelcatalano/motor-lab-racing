@@ -4,6 +4,25 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 export const helmetLayer = 1;
 export const cockpitFov = 79;
 
+const daylightLCD = {
+  background:'#0c1713', digits:'#f2eee0', accent:'#ffd433', label:'#c9d1ca', divider:'#46534d',
+};
+const wetDayLCD = {
+  background:'#060e10', digits:'#f0eddb', accent:'#f2c65a', label:'#c2d2d1', divider:'#485a5b',
+};
+const duskLCD = {
+  background:'#081115', digits:'#eee8d5', accent:'#f0bc57', label:'#c6d3d1', divider:'#455351',
+};
+const wetDuskLCD = {
+  background:'#060e11', digits:'#e5e5d8', accent:'#e8b961', label:'#b9cccb', divider:'#415254',
+};
+const clearNightLCD = {
+  background:'#05090c', digits:'#bdbcae', accent:'#c4a15a', label:'#9ea9a7', divider:'#303a3d',
+};
+const wetNightLCD = {
+  background:'#050a09', digits:'#c9c6b2', accent:'#d6ae58', label:'#a6b3aa', divider:'#34403a',
+};
+
 function instrument(steering) {
   const mount = new T.Group();
   const neutral = steering.getWorldQuaternion(new T.Quaternion()).invert();
@@ -12,6 +31,7 @@ function instrument(steering) {
   const orientation = new T.Matrix4().makeBasis(new T.Vector3(-1, 0, 0), up, normal);
   mount.quaternion.setFromRotationMatrix(orientation).premultiply(neutral);
   mount.position.copy(up).multiplyScalar(.029).addScaledVector(normal, .031).applyQuaternion(neutral);
+  mount.scale.set(1.24, 1.14, 1);
   steering.add(mount);
 
   const molded = new T.MeshStandardMaterial({color:0x202422, roughness:.72, metalness:.16});
@@ -41,46 +61,44 @@ function instrument(steering) {
   const ctx = canvas.getContext('2d');
   const map = new T.CanvasTexture(canvas);
   map.colorSpace = T.SRGBColorSpace;
-  const lcd = new T.Mesh(new T.PlaneGeometry(.128, .056), new T.MeshPhysicalMaterial({
-    map, emissiveMap:map, emissive:0x29291f, emissiveIntensity:.18,
-    roughness:.5, metalness:.03, clearcoat:.34, clearcoatRoughness:.22,
+  const lcd = new T.Mesh(new T.PlaneGeometry(.136, .062), new T.MeshBasicMaterial({
+    map, toneMapped:false,
   }));
   lcd.position.z = .0162;
   mount.add(lcd);
 
-  let previousSpeed, previousLap, previousBest;
+  let previousSpeed, previousLap, previousBest, previousPalette;
   return {
     mount,
-    draw(speed, lap, best) {
-      if (speed === previousSpeed && lap === previousLap && best === previousBest) return;
+    draw(speed, lap, best, palette) {
+      if (speed === previousSpeed && lap === previousLap && best === previousBest && palette === previousPalette) return;
+      previousPalette = palette;
       previousSpeed = speed;
       previousLap = lap;
       previousBest = best;
-      ctx.fillStyle = '#111713';
-      ctx.fillRect(0, 0, 512, 226);
-      ctx.strokeStyle = '#d6b62a';
-      ctx.lineWidth = 3;
-      ctx.strokeRect(7, 7, 498, 212);
-      ctx.beginPath();
-      ctx.moveTo(220, 24);
-      ctx.lineTo(220, 202);
-      ctx.stroke();
-      ctx.fillStyle = '#bfc7bc';
-      ctx.font = 'bold 25px monospace';
-      ctx.fillText('km/h', 20, 48);
-      ctx.fillText('VOLTA', 243, 48);
-      ctx.fillStyle = '#f0ede2';
-      ctx.font = 'bold 112px monospace';
-      ctx.fillText(String(speed).padStart(3, '0').slice(-3), 17, 164, 195);
-      ctx.fillStyle = '#ffd433';
-      ctx.font = 'bold 31px monospace';
-      ctx.fillText(lap, 243, 102, 245);
-      ctx.fillStyle = '#89958b';
-      ctx.font = 'bold 22px monospace';
-      ctx.fillText('MELHOR', 243, 145);
-      ctx.fillStyle = '#d9ded4';
-      ctx.font = 'bold 27px monospace';
-      ctx.fillText(best, 243, 181, 245);
+      ctx.fillStyle = palette.background;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = palette.accent;
+      ctx.fillRect(0, 0, 7, canvas.height);
+      ctx.fillStyle = palette.divider;
+      ctx.fillRect(196, 12, 2, 202);
+      ctx.fillRect(213, 113, 286, 2);
+
+      const display = '"Avenir Next Condensed", "Arial Narrow", sans-serif';
+      ctx.fillStyle = palette.digits;
+      ctx.font = 'italic 900 122px ' + display;
+      ctx.fillText(String(speed).padStart(3, '0'), 12, 142, 174);
+      ctx.fillStyle = palette.accent;
+      ctx.font = 'bold 35px monospace';
+      ctx.fillText('km/h', 23, 192);
+      ctx.font = 'bold 29px monospace';
+      ctx.fillText('VOLTA', 214, 38);
+      ctx.fillStyle = palette.label;
+      ctx.fillText('RECORDE', 214, 149);
+      ctx.fillStyle = palette.digits;
+      ctx.font = 'italic 800 64px ' + display;
+      ctx.fillText(lap, 212, 99, 284);
+      ctx.fillText(best, 212, 211, 284);
       map.needsUpdate = true;
     },
   };
@@ -126,6 +144,12 @@ export function makeCockpit({group, steering}) {
   const helmet = group.getObjectByName('DriverHelmet');
   const head = group.getObjectByName('RigHead');
   const headPoint = new T.Vector3();
+  const gaze = new T.Vector3();
+  const headRotation = new T.Quaternion(), groupRotation = new T.Quaternion();
+  // Express forward in the helmet's authored frame so the camera follows only pose changes.
+  const visorForward = new T.Vector3(0, 0, 1);
+  if (head) visorForward.applyQuaternion(group.getWorldQuaternion(groupRotation))
+    .applyQuaternion(head.getWorldQuaternion(headRotation).invert());
   let motionTime = 0;
   let previousSpeed = 0;
   let previousAngle = null;
@@ -140,11 +164,17 @@ export function makeCockpit({group, steering}) {
   });
 
   const panel = instrument(steering);
+  let palette = daylightLCD;
   const center = group.worldToLocal(steering.getWorldPosition(new T.Vector3()));
   return {
+    setConditions(hour, wet) {
+      if (hour === 'night') palette = wet ? wetNightLCD : clearNightLCD;
+      else if (hour === 'dusk') palette = wet ? wetDuskLCD : duskLCD;
+      else palette = wet ? wetDayLCD : daylightLCD;
+    },
     show(active, speed, lap, best) {
       panel.mount.visible = active;
-      if (active) panel.draw(Math.round(speed * 3.6), lap, best);
+      if (active) panel.draw(Math.round(speed * 3.6), lap, best, palette);
     },
     frame(eye, target, narrow, kart, dt) {
       const frameDelta = Math.min(.05, Math.max(0, dt || 0));
@@ -152,6 +182,8 @@ export function makeCockpit({group, steering}) {
       if (head) {
         head.getWorldPosition(headPoint);
         group.worldToLocal(headPoint);
+        gaze.copy(visorForward).applyQuaternion(head.getWorldQuaternion(headRotation))
+          .applyQuaternion(group.getWorldQuaternion(groupRotation).invert());
         eye.copy(headPoint);
         eye.y += .12;
         eye.z -= .08 * narrow;
@@ -183,8 +215,8 @@ export function makeCockpit({group, steering}) {
         + lateralLoad * .004;
       eye.y += Math.sin(motionTime * 47) * vibration + longitudinalLoad * .003
         + Math.sin(motionTime * roadFrequency) * (.00012 + speed * .000012);
-      target.set(eye.x + steer * speed * .012,
-        eye.y - .56 + longitudinalLoad * .004 + throttle * .006 - brake * .010, eye.z + 1.35);
+      target.set(eye.x + (head ? gaze.x * .58 : steer * speed * .012),
+        eye.y - .56 + gaze.y * .28 + longitudinalLoad * .004 + throttle * .006 - brake * .010, eye.z + 1.35);
       group.localToWorld(eye);
       group.localToWorld(target);
     },

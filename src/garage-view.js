@@ -803,6 +803,7 @@ export function createGaragePreview(renderer, canvas, kartBody, contact, initial
   const halos = buildFloodHalos(scene);
 
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  const showroom = matchMedia('(min-width: 900px) and (pointer: fine)');
   const light = {skyTop:new T.Color(), skyBase:new T.Color(), fixture:new T.Color(), phase:0, night:0, outside:0};
   const stormTop = new T.Color(0x435465), stormBase = new T.Color(0xa0afb4);
   const clearTop = new T.Color(), clearBase = new T.Color();
@@ -957,8 +958,10 @@ export function createGaragePreview(renderer, canvas, kartBody, contact, initial
               sizedWebGL = true;
             }
           } else target.setDrawingBufferSize(width, height, ratio);
-          camera.fov = lerp(36, 34, T.MathUtils.smoothstep(width / height, 1.8, 2.39));
-          camera.setViewOffset(width, height, -width * .173, height * .016, width, height);
+          const wide = T.MathUtils.smoothstep(width / height, 1.8, 2.39);
+          camera.fov = showroom.matches ? lerp(29, 27, wide) : lerp(36, 34, wide);
+          camera.setViewOffset(width, height, -width * (showroom.matches ? .15 : .173),
+            height * (showroom.matches ? .145 : .016), width, height);
         }
         renderer.render(scene, camera);
         if (copyContext) {

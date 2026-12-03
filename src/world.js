@@ -806,6 +806,7 @@ export async function createTrackScene([{road, sky: panorama, forest, grass, roa
     lighting.set(hour,wet,snap);
     rain.set(hour,wet,snap);
     startGantry.setNight(hour === 'night');
+    cockpit.setConditions(hour, wet);
   }
   // desired = última condição pedida por main.js; foreign = a pré-carga deixou outra condição aplicada.
   let desired={hour:initialHour,wet:initialWet}, foreign=false;
@@ -858,9 +859,10 @@ export async function createTrackScene([{road, sky: panorama, forest, grass, roa
     contact.rotation.y = Math.PI / 2 - kart.angle;
     // Pull back as the viewport narrows so the rear wheels stay in frame.
     const narrow = 1 - T.MathUtils.smoothstep(camera.aspect, .58, 1.28);
-    const frontView = mode === 3;
-    const firstPerson = !photo && mode === 2;
-    const fov = photo ? 44 : firstPerson ? cockpitFov + narrow * 8 + Math.min(Math.abs(kart.speed) / 20, 1) * 2 : 56;
+    const frontView = mode === 5;
+    const pedals = mode === 4;
+    const firstPerson = !photo && (mode === 2 || mode === 3);
+    const fov = photo ? 44 : pedals ? 48 : mode === 3 ? 57 : firstPerson ? cockpitFov + narrow * 8 + Math.min(Math.abs(kart.speed) / 20, 1) * 2 : 56;
     if (camera.fov !== fov) {
       camera.fov = fov;
       camera.near = firstPerson ? .028 : .07;
@@ -877,6 +879,10 @@ export async function createTrackScene([{road, sky: panorama, forest, grass, roa
         look.y + Math.sin(photo.height) * photo.distance,
         kart.z + Math.sin(azimuth) * horizontal,
       );
+    } else if (pedals) {
+      camera.layers.enable(helmetLayer);
+      kartView.group.localToWorld(camera.position.set(0, .16, .85 + narrow * .035));
+      kartView.group.localToWorld(look.set(0, .18, .34));
     } else if (frontView) {
       camera.layers.enable(helmetLayer);
       const x = Math.cos(kart.angle), z = Math.sin(kart.angle);
@@ -887,6 +893,10 @@ export async function createTrackScene([{road, sky: panorama, forest, grass, roa
     } else if (firstPerson) {
       camera.layers.disable(helmetLayer);
       cockpit.frame(eye, target, narrow, kart, dt);
+      if (mode === 3) {
+        kartView.group.localToWorld(eye.set(0, .42, .31));
+        kartView.group.localToWorld(target.set(0, .145, .52));
+      }
       camera.position.copy(eye);
       look.copy(target);
     } else {

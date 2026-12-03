@@ -88,6 +88,20 @@ function wrapRacerFingers(bones, wheel, normal) {
   }
 }
 
+function mountGripFlex(bones) {
+  const joints = [];
+  for (const [finger, travel] of [['Index', .09], ['Ring', .06], ['Pinky', .12]]) {
+    const joint = bones.get('Hand' + finger + '2');
+    const tip = bones.get('Hand' + finger + '3');
+    if (!joint || !tip) continue;
+    // Open the middle knuckle in its own bend plane, mirrored by the authored pose.
+    const incoming = joint.position.clone().applyQuaternion(joint.quaternion.clone().invert()).normalize();
+    const axis = tip.position.clone().normalize().cross(incoming);
+    if (axis.lengthSq() > 1e-6) joints.push({joint, rest:joint.quaternion.clone(), axis:axis.normalize(), travel});
+  }
+  return joints;
+}
+
 function limb(upper, lower, end) {
   const start = upper.getWorldPosition(new Vector3());
   const joint = lower.getWorldPosition(new Vector3());
@@ -111,7 +125,8 @@ function mountLeg(body, root, side) {
   const contact = pedal?.getObjectByName('PedalContact' + side);
   const neutral = root.worldToLocal(pose.tip);
   const offset = contact && neutral.clone().sub(
-    root.worldToLocal(contact.getWorldPosition(new Vector3())));
+    pedal.userData.soleAtBind ? new Vector3().fromArray(pedal.userData.soleAtBind) :
+      root.worldToLocal(contact.getWorldPosition(new Vector3())));
   return {
     ...pose, side, neutral, contact, pedal, offset,
     pole:root.worldToLocal(pose.joint),
@@ -131,11 +146,19 @@ export function mountDriverRig(body, root, wheel, {preserveAuthoredElbows = fals
   const detailedRacer = racerRig && !authoredGrip;
 
   root.updateWorldMatrix(true, true);
-  const spineRest = spine.quaternion.clone();
-  const headRest = head.quaternion.clone();
-  const spineFrame = relativeQuaternion(spine.parent, root);
-  const headFrame = relativeQuaternion(head.parent, root);
-  const spineFrameInverse = spineFrame.clone().invert(), headFrameInverse = headFrame.clone().invert();
+  // Distribute rotation along the seated spine. The neck counter-rolls to steady the visor.
+  const midBack = body.getObjectByName('mixamorig6Spine1');
+  const chest = body.getObjectByName('mixamorig6Spine2');
+  const neck = body.getObjectByName('mixamorig6Neck');
+  const articulated = rigData?.cockpitGripAuthored && midBack && chest && neck && !preserveAuthoredElbows;
+  const segments = articulated ? [
+    [spine, .50, .48, .04], [midBack, .40, .35, .10], [chest, .42, .36, .18],
+    [neck, -.32, -.34, .38], [head, -.26, -.39, .45],
+  ] : [[spine, 1, 1, 0], [head, 0, 0, 1]];
+  const upperBody = segments.map(([bone, nod, roll, yaw]) => {
+    const frame = relativeQuaternion(bone.parent, root);
+    return {bone, nod, roll, yaw, frame, inverse:frame.clone().invert(), rest:bone.quaternion.clone()};
+  });
 
   const arms = ['L', 'R'].map(side => {
     const upper = body.getObjectByName('RigUpperArm' + side);
@@ -149,6 +172,16 @@ export function mountDriverRig(body, root, wheel, {preserveAuthoredElbows = fals
     const fingers = detailedRacer ? fingerBones : null;
     const fingerDirection = preserveAuthoredElbows ? null :
       fingerBones?.get('HandMiddle1')?.position.clone().normalize() ?? null;
+    let collarMotion;
+    if (rigData?.cockpitGripAuthored && !preserveAuthoredElbows) {
+      const collar = upper.parent;
+      const frame = collar.parent;
+      const shoulder = frame.worldToLocal(upper.getWorldPosition(new Vector3()));
+      const reach = frame.worldToLocal(hand.getWorldPosition(new Vector3())).sub(shoulder).normalize();
+      const lift = localAxis.clone().applyQuaternion(relativeQuaternion(frame, root).invert());
+      const axis = shoulder.sub(collar.position).cross(reach.addScaledVector(lift, .55)).normalize();
+      collarMotion = {collar, rest:collar.quaternion.clone(), axis};
+    }
     let rimNormal;
     if (detailedRacer) {
       // Opposed palms sit at nine and three, with the thumbs on the inner rim.
@@ -176,7 +209,8 @@ export function mountDriverRig(body, root, wheel, {preserveAuthoredElbows = fals
       collar.quaternion.premultiply(new Quaternion().setFromAxisAngle(shoulderAxis, side === 'L' ? -.4 : .4));
     }
     return {
-      ...pose, twist, twistRest:twist?.quaternion.clone(),
+      ...pose, side, collarMotion, gripFlex:rigData?.cockpitGripAuthored && fingerBones ? mountGripFlex(fingerBones) : [],
+      twist, twistRest:twist?.quaternion.clone(),
       handRestInverse:pose.end.quaternion.clone().invert(),
       pole:spine.worldToLocal(pose.joint), grip, gripOrientation, fingers, fingerDirection, rimNormal,
     };
@@ -197,15 +231,22 @@ export function mountDriverRig(body, root, wheel, {preserveAuthoredElbows = fals
     aimBone(pose.lower, pose.lowerRest, pose.lowerDirection, tip, local, turn);
   }
 
-  return (lean, pitch, look, throttle = 0, brake = 0) => {
-    delta.setFromEuler(leanAngles.set(pitch, 0, lean));
-    spine.quaternion.copy(spineFrameInverse).multiply(delta).multiply(spineFrame).multiply(spineRest);
-    delta.setFromAxisAngle(localAxis, -look);
-    head.quaternion.copy(headFrameInverse).multiply(delta).multiply(headFrame).multiply(headRest);
+  return (lean, pitch, look, throttle = 0, brake = 0, steer = 0) => {
+    for (const segment of upperBody) {
+      delta.setFromEuler(leanAngles.set(pitch * segment.nod, -look * segment.yaw, lean * segment.roll));
+      segment.bone.quaternion.copy(segment.inverse).multiply(delta).multiply(segment.frame).multiply(segment.rest);
+    }
     root.updateWorldMatrix(true, true);
     wheel.getWorldQuaternion(wheelRotation);
 
     for (const arm of arms) {
+      const shoulderLoad = (arm.side === 'L' ? steer : -steer);
+      if (arm.collarMotion) {
+        const {collar, rest, axis} = arm.collarMotion;
+        // Reach with the rising hand and allow a shorter recoil on the pulling side.
+        turn.setFromAxisAngle(axis, shoulderLoad * (shoulderLoad > 0 ? .18 : .08));
+        collar.quaternion.multiplyQuaternions(turn, rest);
+      }
       wheel.localToWorld(tip.copy(arm.grip));
       if (arm.fingerDirection) {
         // Swivel each elbow so the forearm approaches the wheel-aligned hand naturally.
@@ -214,8 +255,16 @@ export function mountDriverRig(body, root, wheel, {preserveAuthoredElbows = fals
         arm.upper.getWorldPosition(start);
         axis.subVectors(tip, start).normalize();
         bend.copy(handDirection).addScaledVector(axis, -handDirection.dot(axis));
-        if (bend.lengthSq() > 1e-8) pole.copy(start).addScaledVector(bend.normalize(), -1);
-        else spine.localToWorld(pole.copy(arm.pole));
+        if (bend.lengthSq() > 1e-8) {
+          bend.normalize().negate();
+          if (arm.collarMotion) {
+            // Keep some of the seated elbow flare as the wrist turns with the rim.
+            spine.localToWorld(local.copy(arm.pole)).sub(start);
+            local.addScaledVector(axis, -local.dot(axis)).normalize();
+            bend.lerp(local, .18 * Math.abs(shoulderLoad));
+          }
+          pole.copy(start).add(bend);
+        } else spine.localToWorld(pole.copy(arm.pole));
       } else {
         spine.localToWorld(pole.copy(arm.pole));
       }
@@ -227,8 +276,14 @@ export function mountDriverRig(body, root, wheel, {preserveAuthoredElbows = fals
         // Distribute only steering rotation, preserving the twist bone's own bind pose.
         wristDelta.copy(arm.end.quaternion).multiply(arm.handRestInverse);
         wristShare.identity().slerp(wristDelta, .5);
-        arm.twist.quaternion.copy(arm.twistRest).multiply(wristShare);
+        arm.twist.quaternion.multiplyQuaternions(wristShare, arm.twistRest);
         arm.twist.updateWorldMatrix(false, false);
+      }
+      // Ease the pushing hand at turn-in. The thumb and middle finger keep their purchase.
+      const release = Math.min(1, Math.max(0, arm.side === 'L' ? steer : -steer));
+      for (const {joint, rest, axis, travel} of arm.gripFlex) {
+        turn.setFromAxisAngle(axis, travel * release * release * (3 - 2 * release));
+        joint.quaternion.multiplyQuaternions(rest, turn);
       }
       if (arm.fingers) {
         wrapRacerFingers(arm.fingers, wheel, arm.rimNormal);
@@ -240,7 +295,8 @@ export function mountDriverRig(body, root, wheel, {preserveAuthoredElbows = fals
     for (const leg of legs) {
       const right = leg.side === 'R';
       const press = right ? throttle : brake;
-      footRotation.setFromAxisAngle(pedalAxis, press * (right ? .195 : .15));
+      // The throttle rolls under the boot. Braking uses less ankle travel and more knee extension.
+      footRotation.setFromAxisAngle(pedalAxis, press * (right ? .235 : .105));
       if (leg.contact) {
         leg.pedal.rotation.x = leg.restPedalAngle + press * (right ? .32 : .25);
         leg.contact.getWorldPosition(tip);
@@ -251,7 +307,9 @@ export function mountDriverRig(body, root, wheel, {preserveAuthoredElbows = fals
         tip.y += press * .007;
       }
       root.localToWorld(tip);
-      root.localToWorld(pole.copy(leg.pole));
+      pole.copy(leg.pole);
+      if (leg.contact) pole.x += (right ? -1 : 1) * press * (right ? .007 : .012);
+      root.localToWorld(pole);
       aimLimb(leg);
       leg.lower.getWorldQuaternion(turn).invert();
       leg.end.quaternion.copy(turn).multiply(kartRotation).multiply(footRotation).multiply(leg.orientation);

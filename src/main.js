@@ -4,7 +4,7 @@ import { createWorld } from './boot-world.js';
 import { GraphicsUnavailableError } from './adaptive-renderer.js';
 import { makeSound } from './sound.js';
 import { times } from './conditions.js';
-import { hudFields, hudStatus, writeHud, lapNote, splitNote } from './ui/hud.js';
+import { hudFields, hudStatus, writeHud, splitFields } from './ui/hud.js';
 import { makePicker, closeOpenPicker } from './ui/picker.js';
 import { COPY } from './copy.js';
 import { choiceKey, choiceLegacyKeys, readStored, writeStored, controlsOnboardingDone, confirmControlsOnboarding } from './storage.js';
@@ -161,13 +161,16 @@ const trackSelector = createTrackSelector({
   };
   later(warm);
 }
-const weatherPicker = makePicker(weatherControl), hourPicker = makePicker(hourControl);
 const trackSortControl = get('track-sort'), trackSortPicker = makePicker(trackSortControl);
 trackSortPicker.set(trackSortControl.value);
 function syncPickers() {
-  weatherPicker.set(wet ? 'rain' : 'clear');
-  hourPicker.set(hour);
-}syncPickers();
+  const sky = weatherControl.querySelector('input[value="' + (wet ? 'rain' : 'clear') + '"]');
+  const period = hourControl.querySelector('input[value="' + hour + '"]');
+  sky.checked = period.checked = true;
+  get('session-conditions-copy').textContent = sky.labels[0].textContent.trim();
+  get('session-period-copy').textContent = period.labels[0].textContent.trim();
+}
+syncPickers();
 let kart = spawn(track), camera = 0, time = 0, accumulator = 0;
 const cameraNames = ['Traseira próxima', 'Traseira ampla', 'Visão do piloto'];
 let state = 'menu', previous = 0, snap = true;
@@ -184,10 +187,11 @@ let shownThrottle = 0, shownBrake = 0;
 // Contagem da largada no pórtico 3D: 1, 2 e 3 vermelhas, verde (vai) e apagado. Mesmos tempos de antes.
 function startLights() {
   const startWorld = world;
-  countdownUntil = performance.now() + 2700;
+  const release = performance.now() + 2700;
+  countdownUntil = release;
   for (const [delay, stage] of [[0, 1], [900, 2], [1800, 3], [2700, 4], [3500, 0]]) {
     setTimeout(() => {
-      if (world !== startWorld) return;
+      if (world !== startWorld || countdownUntil !== release) return;
       world?.setStartStage(stage);
       setText('start-announce', COPY.startStage[stage] ?? '');
     }, delay);
@@ -403,7 +407,8 @@ function applyConditions() {
   world?.setConditions(hour, wet, preGridRoot.hasAttribute('data-pre-grid'));
   garage?.setConditions(hour, wet);
   syncPreGridConditions();
-  setText('conditions-hud', periodNames[hour] + ' · ' + (wet ? 'Chuva' : 'Céu aberto'));
+  setText('hud-period', periodNames[hour]);
+  setText('hud-weather', wet ? 'Chuva' : 'Céu aberto');
   renderRecordPanel();
   trackSelector.refresh();
   snap = true;
@@ -508,6 +513,7 @@ function setConditionsBusy(busy) {
   conditionsBusy = busy;
   if (busy) closeOpenPicker(false);
   get('conditions').setAttribute('aria-busy', String(busy));
+  get('period').setAttribute('aria-busy', String(busy));
   weatherControl.disabled = hourControl.disabled = busy;
   trackControl.disabled = busy || state !== 'menu';
   get('start').disabled = busy;
@@ -551,8 +557,8 @@ function changeConditions(nextHour, nextWet) {
     syncPickers();
   }
 }
-weatherControl.addEventListener('change', () => changeConditions(hour, weatherControl.value === 'rain'));
-hourControl.addEventListener('change', () => changeConditions(hourControl.value, wet));
+weatherControl.addEventListener('change', event => changeConditions(hour, event.target.value === 'rain'));
+hourControl.addEventListener('change', event => changeConditions(event.target.value, wet));
 function applyGraphics() {
   world?.setGraphics(renderQuality.graphics);
   garage?.setGraphics?.(renderQuality.graphics);
@@ -604,6 +610,11 @@ function showGraphicsDiagnostics() {
 }
 function mode(next) {
   if (next === 'drive' && conditionsBusy) return;
+  if (next === 'drive') {
+    audioSettings.open = false;
+    graphicsSettings.open = false;
+    closeOpenPicker(false);
+  }
   renderQuality.resetSamples();
   if (next === 'drive') diagnostics?.reset();
   else showGraphicsDiagnostics();
@@ -614,6 +625,10 @@ function mode(next) {
     snap = true;
   }
   state = next;
+  trackControl.querySelector('.label').textContent = next === 'pause' ? 'Traçado' : 'Trocar traçado';
+  get('session-records').open = next === 'pause';
+  get('session-conditions').open = false;
+  get('session-period').open = false;
   if (next === 'drive') completeFirstVisit();
   updateFirstVisitTip();
   document.querySelector('main').dataset.mode = next;
@@ -668,6 +683,11 @@ function updatePhotoFraming() {
   photoFraming.orbit = photoControls.orbit.valueAsNumber * Math.PI / 180;
   photoFraming.height = photoControls.height.valueAsNumber * Math.PI / 180;
   photoFraming.distance = photoControls.distance.valueAsNumber;
+  for (const [name, control] of Object.entries(photoControls)) {
+    const value = name === 'distance' ? control.value.replace('.', ',') + ' m' : control.value + '°';
+    setText('photo-' + name + '-value', value);
+    control.setAttribute('aria-valuetext', value);
+  }
   snap = true;
 }
 function closePhotoMode(restoreFocus = true) {
@@ -731,8 +751,10 @@ get('first-visit-dismiss').addEventListener('click', () => {
 });
 
 function openControlsDialog({opener = controlsTrigger} = {}) {
-  if (controlsDialog.open || transitioning) return;
+  if (document.querySelector('dialog[open]') || transitioning) return;
   if (audioSettings.open) audioSettings.open = false;
+  graphicsSettings.open = false;
+  closeOpenPicker(false);
   controlsDialogOpener = opener?.isConnected ? opener : controlsTrigger;
   for (const code of down) if (drivingKeys.has(code)) blockedDrivingKeys.add(code);
   down.clear();
@@ -763,10 +785,27 @@ function syncSound() {
 }
 syncSound();
 const audioSettings = get('audio-settings');
+const graphicsSettings = document.querySelector('.graphics-settings');
+const garagePanels = [get('session-conditions'), get('session-period'), get('session-records')];
+const transientPanels = [audioSettings, graphicsSettings, ...garagePanels];
+for (const panel of garagePanels) panel.addEventListener('toggle', () => {
+  if (state !== 'menu' || !panel.open) return;
+  for (const other of transientPanels) if (other !== panel) other.open = false;
+});
 for (const channel of ['master', 'music', 'song', 'sfx', 'ambient']) {
   const slider = get('volume-' + channel);
   slider.value = sound.settings[channel];
-  slider.addEventListener('input', () => sound.configure({[channel]:slider.valueAsNumber}));
+  const level = slider.nextElementSibling;
+  const showLevel = () => {
+    const percent = Math.round(slider.valueAsNumber * 100) + '%';
+    level.textContent = percent;
+    slider.setAttribute('aria-valuetext', percent);
+  };
+  showLevel();
+  slider.addEventListener('input', () => {
+    sound.configure({[channel]:slider.valueAsNumber});
+    showLevel();
+  });
 }
 get('sound').addEventListener('click', () => {
   sound.toggle();
@@ -777,10 +816,30 @@ get('sound').addEventListener('click', () => {
   syncSound();
 });
 audioSettings.addEventListener('toggle', () => {
-  if (audioSettings.open) sound.playUiCue('toggle');
+  if (audioSettings.open) {
+    graphicsSettings.open = false;
+    for (const panel of garagePanels) if (state === 'menu') panel.open = false;
+    closeOpenPicker(false);
+    sound.playUiCue('toggle');
+  }
+});
+graphicsSettings.addEventListener('toggle', () => {
+  if (graphicsSettings.open) {
+    audioSettings.open = false;
+    for (const panel of garagePanels) if (state === 'menu') panel.open = false;
+    closeOpenPicker(false);
+  }
+});
+document.addEventListener('mlr:picker-open', () => {
+  audioSettings.open = false;
+  graphicsSettings.open = false;
 });
 document.addEventListener('pointerdown', event => {
   if (audioSettings.open && !audioSettings.contains(event.target)) audioSettings.open = false;
+  if (graphicsSettings.open && !graphicsSettings.contains(event.target)) graphicsSettings.open = false;
+  if (state === 'menu') for (const panel of garagePanels) {
+    if (panel.open && !panel.contains(event.target)) panel.open = false;
+  }
 });
 get('scene').tabIndex = -1;
 function requestLandscapeOnMobile() {
@@ -836,6 +895,7 @@ async function enterTrackSequence() {
   }
   setConditionsBusy(false);
   mode('drive');
+  startLights();
   markFirstRace();
 }
 function skipTransition() { skipTransitionNow?.(); }
@@ -875,15 +935,16 @@ get('start').addEventListener('click', async () => {
       if (!await switchTrack(selectedDefinition)) return;
       reset();
       mode('drive');
+      startLights();
       return;
     }
     if (state === 'menu') {
       reset();
-      startLights();
       if (garage && world) {
         await enterTrackSequence();
         return;
       }
+      startLights();
     }
     mode('drive');
   } finally {
@@ -897,12 +958,12 @@ function updateCameraStatus() {
     ? 'Visão frontal temporária. Solte V para voltar à câmera ' + cameraNames[camera] + '.'
     : 'Câmera atual: ' + cameraNames[camera] + '. Alternar câmera';
   get('camera').setAttribute('aria-label', description);
-  get('camera').textContent = 'Câmera: ' + label;
+  setText('camera-view-name', label);
   document.querySelector('.hud').dataset.camera = frontViewHeld ? 'front' : String(camera);
 }
 function changeCamera() {
   if (frontViewHeld) return;
-  camera = (camera + 1) % 3;
+  camera = (camera + 1) % cameraNames.length;
   updateCameraStatus();
   snap = true;
 }
@@ -934,10 +995,12 @@ function requestPauseAction(action, opener) {
   sessionConfirmation.dataset.action = action;
   sessionConfirmation.returnValue = '';
   const restart = action === 'restart';
+  setText('session-confirmation-kicker', restart ? 'PROGRESSO NÃO SALVO' : definition.name + ' · ' + (wet ? COPY.conditionWet : COPY.conditionDry));
+  setText('session-confirm-cancel', restart ? 'Continuar corrida' : 'Ficar na pista');
   setText('session-confirmation-title', restart ? 'Iniciar nova sessão?' : 'Voltar à garagem?');
   setText('session-confirmation-copy', restart
     ? 'Sua posição, tempo e progresso desta corrida serão perdidos.'
-    : 'Sua posição e o progresso desta corrida serão perdidos ao voltar à garagem.');
+    : 'Ao sair da pista, você perde a posição do kart e o tempo da volta em andamento.');
   setText('session-confirm-accept', restart ? 'Nova sessão' : 'Voltar à garagem');
   sessionConfirmation.showModal();
   sessionConfirmCancel.focus({preventScroll: true});
@@ -1013,7 +1076,7 @@ window.addEventListener('keydown', e => {
     if (drivingKeys.has(e.code)) blockedDrivingKeys.add(e.code);
     return;
   }
-  if (sessionConfirmation.open || resultsDialog.open) return;
+  if (sessionConfirmation.open || resultsDialog.open || get('track-dialog').open) return;
   if (transitioning && ['Enter', 'Space', 'Escape'].includes(e.code)) {
     e.preventDefault();
     skipTransition();
@@ -1022,25 +1085,35 @@ window.addEventListener('keydown', e => {
   if (e.altKey || e.metaKey || e.ctrlKey) return;
   if (e.code === 'F1') {
     e.preventDefault();
-    if (e.repeat || isTextEntryTarget(e.target) || transitioning || get('track-dialog').open || audioSettings.open
+    if (e.repeat || isTextEntryTarget(e.target) || transitioning || audioSettings.open || graphicsSettings.open
         || document.querySelector('.picker-trigger[aria-expanded="true"]')) return;
     if (state === 'drive') mode('pause');
     if (state === 'menu' || state === 'pause') openControlsDialog({opener: controlsTrigger});
     return;
   }
   if (e.code === 'Enter' && !e.repeat && state === 'menu' && !conditionsBusy && isBareTarget(e.target)
-      && !get('track-dialog').open && !audioSettings.open && !document.querySelector('.picker-trigger[aria-expanded="true"]')) {
+      && !audioSettings.open && !graphicsSettings.open && !document.querySelector('.picker-trigger[aria-expanded="true"]')) {
     e.preventDefault();
     get('start').click();
     return;
   }
-  if (audioSettings.open && e.code === 'Escape') {
+  const openSettings = transientPanels.find(panel => panel.open && (state === 'menu' || !garagePanels.includes(panel)));
+  if (openSettings && e.code === 'Escape') {
     e.preventDefault();
-    audioSettings.open = false;
-    audioSettings.querySelector('summary').focus();
+    openSettings.open = false;
+    openSettings.querySelector('summary').focus();
     return;
   }
-  if (e.code !== 'Escape' && e.target instanceof Node && audioSettings.contains(e.target)) return;
+  if (openSettings && e.target instanceof Node && openSettings.contains(e.target)) return;
+  if (e.code === 'Escape' && e.target instanceof Element) {
+    const details = e.target.closest('#record-details[open], #medal-details[open]');
+    if (details) {
+      e.preventDefault();
+      details.open = false;
+      details.querySelector('summary').focus();
+      return;
+    }
+  }
   if (state === 'drive' && e.code === 'KeyV' && !isTextEntryTarget(e.target)) {
     e.preventDefault();
     if (!frontViewHeld) {
@@ -1084,7 +1157,8 @@ for (const button of document.querySelectorAll('[data-key]')) {
   }
 }
 function readInput() {
-  const held = (a, b) => performance.now() >= countdownUntil && (down.has(a) || down.has(b) || [...touch.values()].includes(b));
+  if (performance.now() < countdownUntil) return { throttle:0, brake:0, steer:0 };
+  const held = (a, b) => down.has(a) || down.has(b) || [...touch.values()].includes(b);
   const pads = navigator.getGamepads?.() ?? [];
   const pad = Array.from(pads).find(p => p?.mapping === 'standard');
   const stick = pad?.axes[0] ?? 0;
@@ -1120,7 +1194,7 @@ document.addEventListener('mlr:cue', event => sound.playUiCue(event.detail));
 // Painel invisível até o boot preencher o recorde e o traçado (CSS em loading.css): o primeiro quadro visível já tem a altura final.
 preGridRoot.dataset.boot = 'ready';
 let seenResult = null, seenDiscarded = null, shownSector = null;
-let lapNoteAt = null, lapNoteDelta = null, lapMedal = '', lapSpeeds = [], lastLapSpeeds = null;
+let lapNoteAt = null, lapSpeeds = [], lastLapSpeeds = null;
 const sectorStatus = get('sector-status');
 function renderLapChart() {
   const chart = get('lap-chart');
@@ -1149,8 +1223,6 @@ function trackLapEvents() {
       const saved = persistLap(storage, {track: track.id, wet, period: hour, time: result.time, at: Date.now(), provisional: Boolean(track.approximate)});
       recordsCache = saved.store;
       latestLap = summarizeLap(track, saved.condition, hour, result, saved.previousBest);
-      lapNoteDelta = latestLap.delta === null ? null : latestLap.delta / 1000;
-      lapMedal = latestLap.newMedal ? latestLap.medal.name : '';
       setHidden(resultsTrigger, false);
       if (saved.newBest) pendingNewRecord = true;
       renderRecordPanel();
@@ -1163,9 +1235,6 @@ function trackLapEvents() {
     if (seenDiscarded) lapSpeeds = [];
   }
 }
-function currentLapNote() {
-  return lapNoteAt !== null && time - lapNoteAt < 4 ? lapNote(lapNoteDelta) : '';
-}
 function updateSectorStatus() {
   const split = timer.lastSplit;
   const current = !timer.invalid && split && time - split.at < 3 ? split : null;
@@ -1173,13 +1242,56 @@ function updateSectorStatus() {
   shownSector = current;
   if (current) {
     sectorStatus.dataset.delta = current.delta < -.005 ? 'faster' : current.delta >= .005 ? 'slower' : 'neutral';
-    sectorStatus.textContent = splitNote(current, track.checkpoints.length);
+    const [label, sectorTime, delta] = splitFields(current, track.checkpoints.length);
+    setText('split-label', label);
+    setText('split-time', sectorTime);
+    setText('split-delta', delta);
   }
   sectorStatus.hidden = !current;
+}
+const lapAlert = get('lap-alert');
+const finishMarks = lapAlert.querySelector('.finish-marks');
+function updateLapAlert(elapsed, discarded) {
+  const recent = latestLap && lapNoteAt !== null && time - lapNoteAt < 4;
+  const showFinish = recent && (latestLap.newMedal || latestLap.delta !== null);
+  const isRecord = timer.record && elapsed !== null && elapsed < 4 && !discarded;
+  const kind = discarded || (timer.invalid ? 'invalid' : isRecord ? 'record' : showFinish ? 'finish' : '');
+  if (lapAlert.dataset.kind !== kind) {
+    lapAlert.dataset.kind = kind;
+    const finish = kind === 'finish' || kind === 'record';
+    finishMarks.hidden = !(finish && showFinish);
+    if (!finishMarks.hidden) {
+      get('finish-medal').hidden = !latestLap.newMedal;
+      get('finish-delta').hidden = latestLap.delta === null;
+      if (latestLap.newMedal) {
+        get('finish-tier').dataset.tier = latestLap.medal.id;
+        setText('finish-tier', latestLap.medal.name);
+      }
+      if (latestLap.delta !== null) {
+        setText('finish-reference', isRecord ? 'Diferença para o recorde anterior' : 'Diferença para o recorde pessoal');
+        setText('finish-gap', formatDelta(latestLap.delta / 1000));
+        get('finish-gap').dataset.direction = latestLap.delta < 0 ? 'faster' : latestLap.delta > 0 ? 'slower' : 'equal';
+      }
+    }
+    if (discarded) {
+      setText('lap-alert-title', 'Volta descartada');
+      setText('lap-alert-detail', discarded === 'off-track' ? 'Saída de pista' : 'Setor não concluído');
+    } else if (kind) {
+      const invalid = kind === 'invalid';
+      setText('lap-alert-title', invalid ? 'Volta inválida' : isRecord ? 'Novo recorde pessoal' : 'Volta concluída');
+      setText('lap-alert-detail', invalid ? 'Saída de pista · Cruze a linha para tentar de novo.'
+        : format(timer.last));
+    }
+    lapAlert.hidden = !kind;
+  }
+  return Boolean(kind);
 }
 function dashboard(input) {
   trackLapEvents();
   const elapsed = timer.elapsed(time);
+  if (hud.hasAttribute('data-awaiting-line') !== (elapsed === null)) {
+    hud.toggleAttribute('data-awaiting-line', elapsed === null);
+  }
   if (elapsed !== null && !timer.invalid) lapSpeeds.push(kart.speed * 3.6);
   const discarded = timer.discarded && time - timer.discarded.at < 3 ? timer.discarded.reason : null;
   const invalidState = String(timer.invalid);
@@ -1187,15 +1299,14 @@ function dashboard(input) {
   if (hud.dataset.discarded !== String(Boolean(discarded))) hud.dataset.discarded = String(Boolean(discarded));
   updateSectorStatus();
   const lapTime = format(elapsed);
+  const alertVisible = updateLapAlert(elapsed, discarded);
   writeHud(setText, hudFields({
     lapTime,
     last: timer.last,
     best: timer.best,
     speedMs: kart.speed,
-    status: hudStatus({
+    status: alertVisible ? '' : hudStatus({
       invalid: timer.invalid, discarded, elapsed, record: timer.record,
-      medal: lapNoteAt !== null && time - lapNoteAt < 4 ? lapMedal : '',
-      lapNote: currentLapNote(),
     }),
   }, format));
   if (shownThrottle !== input.throttle) {
@@ -1255,7 +1366,7 @@ function frame(now) {
     }
     sound.update(true, kart.speed, input.throttle, kart.squeal, kart.steer, wet ? 1 : 0);
     const lapTime = dashboard(input);
-    if (world && renderFrame(kart, dt, frontViewHeld ? 3 : camera, snap, lapTime, format(timer.best)) && cpuStart) {
+    if (world && renderFrame(kart, dt, frontViewHeld ? 5 : camera, snap, lapTime, format(timer.best)) && cpuStart) {
       const cpuMs = performance.now() - cpuStart;
       if (diagnostics) diagnostics.record(now, cpuMs, world.graphicsMetrics());
       if (!document.hidden && !conditionsBusy && renderQuality.sample(frameMs, previousFrameCpu)) {
@@ -1503,7 +1614,6 @@ async function switchTrack(nextDefinition) {
   seenResult = null;
   seenDiscarded = null;
   lapNoteAt = null;
-  lapNoteDelta = null;
   lapSpeeds = [];
   lastLapSpeeds = null;
   get('lap-chart').hidden = true;

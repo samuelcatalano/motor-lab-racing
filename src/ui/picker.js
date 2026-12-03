@@ -34,6 +34,7 @@ export function makePicker(trigger) {
     card?.classList.add('picker-open');
     trigger.setAttribute('aria-expanded', 'true');
     openPicker = {trigger, close};
+    document.dispatchEvent(new Event('mlr:picker-open'));
     options.find(option => option.dataset.value === trigger.value)?.focus();
     if (!wasOpen) cue('click');
   };

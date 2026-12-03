@@ -28,6 +28,11 @@ export function createTrackSelector({
   const writeIds = (key, ids) => writeStored(storage, key, JSON.stringify(ids));
   let favorites = readIds(FAVORITES_KEY);
   let recent = readIds(RECENT_KEY);
+  const preview = dialog.querySelector('.track-preview');
+  const previewPath = preview.querySelector('path');
+  const previewFinish = preview.querySelector('circle');
+  const previewName = preview.querySelector('strong');
+  const previewMeta = preview.querySelector('figcaption span');
   let selected = null;
   let optionSeq = 0;
   let chosen = false;
@@ -43,6 +48,17 @@ export function createTrackSelector({
   function metersText(item) {
     if (item.approximate) return formatMeters(null);
     return formatMeters(item.referenceLength ?? mapOf(item).length);
+  }
+
+  function showPreview(item) {
+    preview.hidden = !item;
+    if (!item) return;
+    const map = mapOf(item);
+    previewPath.setAttribute('d', map.path);
+    previewFinish.setAttribute('cx', map.finish.x);
+    previewFinish.setAttribute('cy', map.finish.y);
+    previewName.textContent = item.name;
+    previewMeta.textContent = metersText(item) + ' · ' + recordText(item);
   }
 
   function renderCard() {
@@ -163,7 +179,9 @@ export function createTrackSelector({
     const found = matches.length > 0;
     empty.hidden = found;
     empty.textContent = 'Nenhum traçado com “' + term.trim() + '”. Tente outro nome ou limpe a busca.';
-    setRoving(list.querySelector('[aria-selected="true"]') ?? list.querySelector('[role="option"]'));
+    const active = list.querySelector('[aria-selected="true"]') ?? list.querySelector('[role="option"]');
+    setRoving(active);
+    showPreview(active && byId.get(active.dataset.value));
   }
 
   function options() {
@@ -246,6 +264,13 @@ export function createTrackSelector({
   card.addEventListener('click', open);
   dialog.querySelector('#track-dialog-close').addEventListener('click', () => dialog.close());
 
+  function previewOption(event) {
+    const option = event.target.closest('[role="option"]');
+    if (!option || option.contains(event.relatedTarget)) return;
+    showPreview(byId.get(option.dataset.value));
+  }
+  list.addEventListener('pointerover', previewOption);
+  list.addEventListener('focusin', previewOption);
   search.addEventListener('input', render);
   sort.addEventListener('change', render);
   search.addEventListener('keydown', event => {

@@ -791,12 +791,6 @@ main[data-mode="pause"] #menu .menu-actions > button { width: min(100%, 490px); 
 }
 .controls-dialog-body { padding: clamp(20px, 3.5vw, 32px); }
 .controls-dialog-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; }
-.controls-dialog-kicker {
-  margin: 0 0 8px;
-  color: var(--c-ffd433);
-  font: 750 var(--text-2xs)/1 var(--digits);
-  letter-spacing: .12em;
-}
 .controls-dialog-head h2 {
   margin: 0;
   color: var(--c-f5eee0);

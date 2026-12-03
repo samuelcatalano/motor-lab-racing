@@ -26,5 +26,5 @@ export const COPY = Object.freeze({
   badgeProvisional: 'provisório',
   searchTrack: 'Buscar traçado',
   lapChartCaption: 'Última volta',
-  startStage: Object.freeze({1: 'Uma luz vermelha', 2: 'Duas luzes vermelhas', 3: 'Três luzes vermelhas', 4: 'Vai!'}),
+  startStage: Object.freeze({1: 'Uma luz vermelha', 2: 'Duas luzes vermelhas', 3: 'Três luzes vermelhas', 4: 'Sinal verde'}),
 });

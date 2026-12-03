@@ -34,8 +34,8 @@ test('wrist twist receives half of the hand rotation relative to its rest pose',
     for (const arm of hands) {
       const handDelta = arm.hand.quaternion.clone().multiply(arm.handRest.clone().invert());
       const distributed = new Quaternion().identity().slerp(handDelta, .5);
-      const expected = arm.twistRest.clone().multiply(distributed);
-      assert.ok(arm.twist.quaternion.angleTo(expected) < 1e-7,
+      const twistDelta = arm.twist.quaternion.clone().multiply(arm.twistRest.clone().invert());
+      assert.ok(twistDelta.angleTo(distributed) < 1e-7,
         arm.side + ' twist diverges from the half relative hand rotation');
     }
   }

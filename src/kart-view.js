@@ -250,7 +250,7 @@ export async function loadKartBody(manager, onProgress = () => {}) {
 
 export function driverAttitude(speed, steer, brake) {
   const moving = T.MathUtils.smoothstep(speed, 1, 17);
-  return {lean: .062 * steer * moving, pitch: .07 * brake * moving, look: .168 * steer * moving};
+  return {lean: .062 * steer * moving, pitch: .125 * brake * T.MathUtils.smoothstep(speed, .5, 13), look: .168 * steer * moving};
 }
 
 function steeringSuede() {
@@ -474,12 +474,12 @@ export function buildKart(scene, authoredBody = null, rigOptions = {}) {
         const follow = dt === 0 ? 1 : 1 - Math.exp(-Math.max(0, dt ?? 0) * 8);
         attitude.lean = T.MathUtils.lerp(attitude.lean, lean, follow);
         attitude.pitch = T.MathUtils.lerp(attitude.pitch, pitch, follow);
-        attitude.look = T.MathUtils.lerp(attitude.look, look, follow);
+        attitude.look = T.MathUtils.lerp(attitude.look, look, dt === 0 ? 1 : 1 - Math.exp(-Math.max(0, dt ?? 0) * 12));
         if (poseRig) {
           const pedalFollow = dt === 0 ? 1 : 1 - Math.exp(-Math.max(0, dt ?? 0) * 17);
           attitude.throttle = T.MathUtils.lerp(attitude.throttle, kart.throttle ?? 0, pedalFollow);
           attitude.brake = T.MathUtils.lerp(attitude.brake, kart.brake ?? 0, pedalFollow);
-          poseRig(attitude.lean, attitude.pitch, attitude.look, attitude.throttle, attitude.brake);
+          poseRig(attitude.lean, attitude.pitch, attitude.look, attitude.throttle, attitude.brake, kart.steer);
         } else {
           torso.rotation.z = attitude.lean;
           torso.rotation.x = attitude.pitch;
