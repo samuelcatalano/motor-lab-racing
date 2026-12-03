@@ -602,8 +602,40 @@ main[data-mode="pause"] #record-panel { max-height:24vh; overflow:auto; }
 .graphics-settings .render-quality { grid-template-columns:minmax(0,1fr); color:var(--text); }
 .graphics-settings .render-quality :is(label,select) { grid-column:1; }
 .graphics-settings .render-quality select {
-  width:100%; border:0; border-bottom:1px solid #788175; border-radius:0;
-  padding:9px; color:var(--text); background:#1e2a24; font:650 .92rem/1.2 system-ui;
+  width:1px; height:1px; padding:0; border:0;
+}
+.graphics-settings .select-picker { position:relative; display:grid; gap:0; min-width:0; }
+.graphics-settings .select-picker .picker-trigger {
+  min-height:48px; padding:0 14px; border:1px solid #535c62; border-radius:0;
+  color:var(--text); background:#282e33; font:650 .92rem/1.2 system-ui;
+}
+.graphics-settings .select-picker .picker-trigger:hover:not(:disabled) { border-color:#a6afb0; background:#343c40; }
+.graphics-settings .select-picker.is-open .picker-trigger { border-color:var(--accent); }
+.graphics-settings .select-picker .picker-options,
+.select-picker-menu {
+  max-height:min(275px,55vh); padding:5px; border:1px solid #535c62; background:#22282d; box-shadow:none;
+}
+.graphics-settings .select-picker .picker-options > button {
+  min-height:48px; padding:9px 11px; color:var(--text); font:600 .92rem/1.2 system-ui;
+}
+.select-picker-menu > button {
+  min-height:48px; padding:9px 11px; color:var(--text); font:600 .92rem/1.2 system-ui;
+}
+.graphics-settings .select-picker .picker-options > button strong { font:inherit; }
+.select-picker-menu > button strong { font:inherit; }
+.graphics-settings .select-picker .picker-options > button small { font:500 .82rem/1.25 system-ui; }
+.select-picker-menu > button small { font:500 .82rem/1.25 system-ui; }
+.graphics-settings .select-picker .picker-options > button:hover,
+.graphics-settings .select-picker .picker-options > button:focus-visible,
+.graphics-settings .select-picker .picker-options > button[aria-selected="true"],
+.select-picker-menu > button:hover,
+.select-picker-menu > button:focus-visible,
+.select-picker-menu > button[aria-selected="true"] { background:#343c40; }
+.graphics-settings .select-picker .picker-options > button[aria-selected="true"],
+.select-picker-menu > button[aria-selected="true"] { color:var(--accent); }
+.graphics-settings .select-picker-native {
+  position:absolute; width:1px; height:1px; margin:-1px; padding:0; overflow:hidden;
+  clip:rect(0,0,0,0); clip-path:inset(50%); white-space:nowrap; border:0;
 }
 .graphics-settings .render-quality select:disabled { opacity:.58; }
 .graphics-settings .render-quality label:not(:first-child) { margin-top:8px; }

@@ -22,6 +22,25 @@ main[data-loading="true"]:not([data-ready="true"]) .menu-slot > #loading-status 
   gap: 10px;
 }
 
+/* As soon as the live garage exists, let the player prepare the session while the track finishes. */
+main[data-loading="true"][data-garage-ready="true"]:not([data-ready="true"]) #conditions {
+  display: grid;
+  visibility: visible;
+}
+main[data-loading="true"][data-garage-ready="true"]:not([data-ready="true"]) .record {
+  display: flex;
+  visibility: visible;
+}
+main[data-loading="true"][data-garage-ready="true"]:not([data-ready="true"]) #start {
+  display: inline-flex;
+  visibility: visible;
+}
+main[data-loading="true"][data-garage-ready="true"]:not([data-ready="true"]) .menu-slot > #loading-status {
+  position: static;
+  width: 100%;
+  margin: 0 0 12px;
+}
+
 .loading-details { margin-top: 10px; color: var(--c-adb7ab); font-size: var(--text-2xs); }
 .loading-details summary { cursor: pointer; width: fit-content; }
 .loading-tech { margin: 6px 0 0; font: 500 var(--text-2xs)/1.45 var(--digits); color: var(--c-adb7ab); }

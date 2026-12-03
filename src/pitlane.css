@@ -159,7 +159,7 @@ main[data-mode="pause"] :is(.session-records > summary,.session-conditions) { di
   main[data-pre-grid] .render-quality { bottom:100%; }
 
   main[data-pre-grid][data-loading="true"]:not([data-ready="true"]) #menu #loading-status { position:relative; grid-area:6 / 1 / 7 / -1; background:#181d21; padding:14px 20px; width:100%; color:white; }
-  main[data-pre-grid][data-loading="true"]:not([data-ready="true"]) :is(.session-conditions,#track-card,#start) { visibility:hidden; }
+  main[data-pre-grid][data-loading="true"]:not([data-ready="true"]):not([data-garage-ready="true"]) :is(.session-conditions,#track-card,#start) { visibility:hidden; }
 }
 
 /* A circuit index, with rows that keep names, records and maps in reading order. */
@@ -301,7 +301,14 @@ main[data-pre-grid] .render-quality { bottom:calc(100% + 98px); }
   main[data-pre-grid] #period { right:0; }
   main[data-pre-grid] #track-card, main[data-pre-grid] #menu #start { min-height:92px; padding:11px 17px; border:0; }
   main[data-pre-grid] #menu #start { font-style:normal; }
-  main[data-pre-grid][data-loading="true"]:not([data-ready="true"]) #menu #loading-status { grid-area:3 / 1 / 4 / -1; }
+  main[data-pre-grid][data-loading="true"]:not([data-ready="true"]):not([data-garage-ready="true"]) #menu #loading-status { grid-area:3 / 1 / 4 / -1; }
+  main[data-pre-grid][data-loading="true"][data-garage-ready="true"]:not([data-ready="true"]) #menu .panel {
+    grid-template-rows:minmax(0,1fr) auto auto auto auto auto;
+    grid-template-areas:"tip . . ." "title records records records" "loading loading loading loading" "track climate period start" "guide fx . ." ". . . .";
+  }
+  main[data-pre-grid][data-loading="true"][data-garage-ready="true"]:not([data-ready="true"]) #menu #loading-status {
+    grid-area:loading; align-self:end; position:relative; background:#181d21; padding:12px 16px; width:100%; color:white;
+  }
 }
 @media (min-width:761px) {
   .track-browser { gap:14px; }
@@ -317,4 +324,67 @@ main[data-pre-grid] .render-quality { bottom:calc(100% + 98px); }
   .track-dialog .track-option[aria-selected="true"] { background:#34362b; border-color:var(--pit-yellow); }
   .track-dialog .track-option-map { width:100%; height:66px; padding-inline:10px; color:#d8dcd9; }
   .track-dialog .track-option-fav { right:0; top:0; }
+}
+
+/* Short landscape windows need the session controls and loading stage in one compact first screen. */
+@media (min-width:601px) and (max-width:899px) and (max-height:520px) {
+  main[data-pre-grid] .topbar { height:48px; padding:6px 16px; }
+  main[data-pre-grid] .topbar { min-height:48px; }
+  main[data-pre-grid] .topbar .brand { font-size:1rem; }
+  main[data-pre-grid] .top-actions > button,
+  main[data-pre-grid] .audio-settings > summary { min-height:36px; padding:8px 10px; }
+  main[data-pre-grid] #menu { inset:48px 0 0; align-items:stretch; padding:0 16px; overflow-y:auto; }
+  main[data-pre-grid] #menu .panel {
+    display:grid; grid-template-columns:minmax(180px,1.2fr) repeat(2,minmax(115px,.8fr)) minmax(150px,1fr);
+    grid-template-rows:auto auto auto auto; grid-template-areas:"title title title records" "track climate period start" "loading loading loading loading" "guide guide fx fx";
+    width:100%; max-width:none; min-height:100%; margin:0; padding:8px 0 12px; gap:6px 8px; align-content:center; align-items:start;
+  }
+  main[data-pre-grid] :is(.menu-slot,.menu-actions) { display:contents; }
+  main[data-pre-grid][data-loading="true"]:not([data-ready="true"]) #first-visit-tip { display:none; }
+  main[data-pre-grid] #menu #title { grid-area:title; margin:0; padding:0; font:700 clamp(24px,4.5vh,34px)/1 var(--pit-display); letter-spacing:0; }
+  main[data-pre-grid] #menu .race-title { display:none; }
+  main[data-pre-grid] #menu .garage-title { display:block; }
+  main[data-pre-grid] #menu .objective { display:none; }
+  main[data-pre-grid] #menu .session-records { grid-area:records; justify-self:end; margin:0; }
+  main[data-pre-grid] #menu .session-records > summary { padding:6px 0; font-size:.78rem; }
+  main[data-pre-grid] #menu #track-card { grid-area:track; }
+  main[data-pre-grid] #menu #session-conditions { grid-area:climate; }
+  main[data-pre-grid] #menu #session-period { grid-area:period; }
+  main[data-pre-grid] #session-conditions:not([open]) > #conditions,
+  main[data-pre-grid] #session-period:not([open]) > #period { display:none; }
+  main[data-pre-grid] #menu #start { grid-area:start; }
+  main[data-pre-grid] #menu #track-card,
+  main[data-pre-grid] #menu .session-conditions > summary,
+  main[data-pre-grid] #menu #start { min-height:68px; padding:8px 10px; }
+  main[data-pre-grid] #menu #track-card { align-self:start; margin-top:0; }
+  main[data-pre-grid] #menu #track-card { grid-template-columns:48px 1fr; gap:8px; }
+  main[data-pre-grid] #menu .track-card-map { width:48px; }
+  main[data-pre-grid] #menu #track-name { font-size:20px; line-height:1; }
+  main[data-pre-grid] #menu .track-card-meta { font-size:.68rem; line-height:1.2; }
+  main[data-pre-grid] #menu .session-conditions > summary {
+    display:flex; flex-direction:column; align-items:flex-start; justify-content:center; gap:2px;
+    background:#181d21ed; border:1px solid #535c62; color:#fff; list-style:none;
+  }
+  main[data-pre-grid] #menu .session-conditions > summary strong { margin:0; font-size:20px; line-height:1; }
+  main[data-pre-grid] #menu .session-conditions > summary span { color:#d5d7d4; font-size:.68rem; line-height:1.2; }
+  main[data-pre-grid] #menu #start { align-self:start; height:68px; }
+  main[data-pre-grid] #menu #controls-trigger,
+  main[data-pre-grid] #menu .graphics-settings > summary { width:fit-content; min-height:38px; padding:6px 0; background:none; border:0; color:white; }
+  main[data-pre-grid] #menu .session-conditions > summary strong { font-size:clamp(18px,3.4vh,24px); }
+  main[data-pre-grid] #menu #start { font-size:clamp(18px,3.5vh,26px); }
+  main[data-pre-grid][data-loading="true"]:not([data-ready="true"]):not([data-garage-ready="true"]) #menu #loading-status { grid-area:loading; }
+  main[data-pre-grid][data-loading="true"]:not([data-ready="true"]):not([data-garage-ready="true"]) #menu :is(.session-conditions,#track-card,#start) { visibility:hidden; }
+  main[data-pre-grid][data-loading="true"]:not([data-ready="true"]):not([data-garage-ready="true"]) #menu .session-conditions > summary { pointer-events:none; }
+  main[data-pre-grid] #menu .session-sheet {
+    position:absolute; top:calc(100% + 6px); bottom:auto; width:min(58vw,390px); max-height:40vh; margin:0; z-index:var(--z-popover); overflow:auto;
+  }
+  main[data-pre-grid] #menu #conditions { left:0; }
+  main[data-pre-grid] #menu #period { right:0; }
+  main[data-pre-grid][data-loading="true"][data-garage-ready="true"]:not([data-ready="true"]) #menu #loading-status {
+    grid-area:loading; align-self:center; position:relative; width:100%; margin:0; padding:7px 10px; background:#181d21e8; color:white;
+  }
+  main[data-pre-grid][data-loading="true"][data-garage-ready="true"]:not([data-ready="true"]) #menu .loading-flow { grid-template-columns:90px minmax(0,1fr); gap:8px; }
+  main[data-pre-grid] #menu #first-visit-tip { display:none; }
+  main[data-pre-grid] #menu #controls-trigger { grid-area:guide; }
+  main[data-pre-grid] #menu .graphics-settings { grid-area:fx; }
 }

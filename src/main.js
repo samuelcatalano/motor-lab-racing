@@ -6,6 +6,7 @@ import { makeSound } from './sound.js';
 import { times } from './conditions.js';
 import { hudFields, hudStatus, writeHud, splitFields } from './ui/hud.js';
 import { makePicker, closeOpenPicker } from './ui/picker.js';
+import { makeSelectPicker, closeSelectPickers } from './ui/select-picker.js';
 import { COPY } from './copy.js';
 import { choiceKey, choiceLegacyKeys, readStored, writeStored, controlsOnboardingDone, confirmControlsOnboarding } from './storage.js';
 import { loadRecords, persistLap, bestOf, countOf, lapsOf } from './records.js';
@@ -71,12 +72,18 @@ const renderQuality = createRenderQuality(devFx === 'off' || devFx === 'on' || d
 const qualityControl = get('render-quality');
 const resolutionControl = get('render-resolution');
 const targetControl = get('render-target');
+const qualityPicker = makeSelectPicker(qualityControl);
+const resolutionPicker = makeSelectPicker(resolutionControl);
+const targetPicker = makeSelectPicker(targetControl);
 function syncGraphicsControls() {
   const {profile, resolution, target} = renderQuality.settings;
   qualityControl.value = profile;
   resolutionControl.value = resolution;
   targetControl.value = target;
   targetControl.disabled = qualityControl.disabled || !renderQuality.adapting;
+  qualityPicker.sync();
+  resolutionPicker.sync();
+  targetPicker.sync();
   showRenderScale();
 }
 function showRenderScale(capabilities) {
@@ -198,6 +205,7 @@ function startLights() {
   }
 }
 let world, garage;
+let racePrepared = false;
 let loopStarted = false;
 let startupPending = false;
 let recoverPausedSession = false;
@@ -224,6 +232,10 @@ function showGarage(preview) {
   garage = preview;
   preGridRoot.dataset.garageReady = 'true';
   runGarage(preview);
+  if (state === 'menu') {
+    setConditionsBusy(false);
+    updateStartAvailability();
+  }
 }
 function stopGarage() { garageToken = null; }
 function closeGarage() {
@@ -511,12 +523,16 @@ function loadingProgress({stage, loaded, total, progress}, preparing = 'Preparan
 }
 function setConditionsBusy(busy) {
   conditionsBusy = busy;
-  if (busy) closeOpenPicker(false);
+  if (busy) {
+    closeOpenPicker(false);
+    closeSelectPickers();
+  }
   get('conditions').setAttribute('aria-busy', String(busy));
   get('period').setAttribute('aria-busy', String(busy));
-  weatherControl.disabled = hourControl.disabled = busy;
-  trackControl.disabled = busy || state !== 'menu';
-  get('start').disabled = busy;
+  const menuUnavailable = state !== 'menu' || preGridRoot.dataset.error === 'true';
+  weatherControl.disabled = hourControl.disabled = busy || menuUnavailable;
+  trackControl.disabled = busy || menuUnavailable;
+  updateStartAvailability();
   resultsTrigger.disabled = busy;
   get('restart').disabled = busy;
   get('return-garage').disabled = busy;
@@ -525,10 +541,14 @@ function setConditionsBusy(busy) {
   targetControl.disabled = busy || !renderQuality.adapting;
   updateFirstVisitTip();
 }
+function updateStartAvailability() {
+  get('start').disabled = conditionsBusy || !racePrepared ||
+    selectedDefinition.id !== definition.id || state !== 'menu';
+}
 // Troca de clima ou hora sem tela de carregamento e sem bloquear os seletores: o novo alvo substitui
 // o anterior e a pista interpola a partir do que está na tela. Os pipelines já vêm da pré-carga.
 function changeConditions(nextHour, nextWet) {
-  if (!world || (nextHour === hour && nextWet === wet)) {
+  if (nextHour === hour && nextWet === wet) {
     syncPickers();
     return;
   }
@@ -614,6 +634,7 @@ function mode(next) {
     audioSettings.open = false;
     graphicsSettings.open = false;
     closeOpenPicker(false);
+    closeSelectPickers();
   }
   renderQuality.resetSamples();
   if (next === 'drive') diagnostics?.reset();
@@ -625,6 +646,7 @@ function mode(next) {
     snap = true;
   }
   state = next;
+  if (next === 'menu') setConditionsBusy(conditionsBusy);
   trackControl.querySelector('.label').textContent = next === 'pause' ? 'Traçado' : 'Trocar traçado';
   get('session-records').open = next === 'pause';
   get('session-conditions').open = false;
@@ -1435,6 +1457,7 @@ function showStartupError(error, deviceLost = false) {
 async function startGame({inPlace = false} = {}) {
   if (startupPending) return false;
   startupPending = true;
+  racePrepared = false;
   let initializing = true, deviceLoss, backendUsed, fallback;
   let signalLoss;
   const lost = new Promise(resolve => { signalLoss = resolve; });
@@ -1471,9 +1494,15 @@ async function startGame({inPlace = false} = {}) {
     showLoading('Preparando a pista…');
     await afterPaint();
     if (deviceLoss) throw deviceLoss;
-    await Promise.race([world.prepareConditions(hour, wet, startupProgress), lost]);
-    if (deviceLoss) throw deviceLoss;
+    let preparedHour, preparedWet;
+    do {
+      preparedHour = hour;
+      preparedWet = wet;
+      await Promise.race([world.prepareConditions(preparedHour, preparedWet, startupProgress), lost]);
+      if (deviceLoss) throw deviceLoss;
+    } while (preparedHour !== hour || preparedWet !== wet);
     applyConditions();
+    racePrepared = true;
     applyGraphics();
     world.render(kart, 0, camera, true, format(timer.elapsed(time)), format(timer.best));
     snap = false;
@@ -1506,12 +1535,11 @@ async function startGame({inPlace = false} = {}) {
       window.addEventListener('resize', () => { snap = true; });
       requestAnimationFrame(frame);
     }
-    if (firstLoad && autoStartAfterLoad && state === 'menu') {
+    if (firstLoad && autoStartAfterLoad && state === 'menu' && selectedDefinition.id === definition.id) {
       reset();
       mode('drive');
     }
     preloadConditions();
-    return true;
   } catch (error) {
     initializing = false;
     if (backendUsed === 'webgpu' && !simulateLoadFailure) {
@@ -1539,6 +1567,16 @@ async function startGame({inPlace = false} = {}) {
     resetStartupView();
     return startGame({inPlace});
   }
+  if (state === 'menu' && selectedDefinition.id !== definition.id) {
+    const prepared = await switchTrack(selectedDefinition);
+    if (prepared && autoStartAfterLoad && state === 'menu') {
+      reset();
+      mode('drive');
+      startLights();
+    }
+    return prepared;
+  }
+  return true;
 }
 
 // Uma API diferente precisa de canvas novos, pois o tipo de contexto não pode ser trocado.
